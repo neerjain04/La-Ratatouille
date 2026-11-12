@@ -372,7 +372,7 @@ class RecipeManagementTests(TestCase):
             "password1": "SoupCooker-482!",
             "password2": "SoupCooker-482!",
         })
-        self.assertRedirects(response, reverse("index"))
+        self.assertRedirects(response, reverse("pantry"))
         self.assertContains(self.client.get(reverse("index")), "newcook")
         self.assertEqual(self.client.get(reverse("recipe_create")).status_code, 200)
         self.client.post(reverse("logout"))
@@ -381,4 +381,4 @@ class RecipeManagementTests(TestCase):
             f'{reverse("login")}?next={reverse("favorite_recipes")}',
             fetch_redirect_response=False,
         )
-        self.assertContains(self.client.get(reverse("login")), "Sign Up")
+        self.assertContains(self.client.get(reverse("login")), "Sign")

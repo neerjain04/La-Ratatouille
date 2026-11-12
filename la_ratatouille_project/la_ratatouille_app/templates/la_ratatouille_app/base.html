@@ -13,7 +13,7 @@
         <a href="{% url 'recipe_create' %}">Add recipe</a>
         <a href="{% url 'my_recipes' %}">My Recipes</a>
         <a href="{% url 'favorite_recipes' %}">Favorites</a>
-        Profile
+        <a href="{% url 'profile' %}">Profile</a>
         {% if user.is_authenticated %}
             <form action="{% url 'logout' %}" method="post" style="display: inline;">
                 {% csrf_token %}
