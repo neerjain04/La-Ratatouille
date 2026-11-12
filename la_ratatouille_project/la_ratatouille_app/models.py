@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.db import models
+from django.db.models import Avg
 from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
 
@@ -64,7 +65,7 @@ class Ingredient(models.Model):
 class Recipe(models.Model):
     name = models.CharField(max_length=50)
     instructions = models.TextField()
-    calories_per_serving = models.IntegerField()
+    calories_per_serving = models.DecimalField(max_digits=12, decimal_places=3)
     num_servings = models.IntegerField()
     prep_time = models.IntegerField(help_text="Preparation time (e.g. in minutes)")
     tags = models.ManyToManyField(Tag, related_name="tag_recipes", through="RecipeTag")
@@ -93,9 +94,13 @@ class Recipe(models.Model):
         if multiplier <= 0:
             raise ValueError("The batch size must be more than 0.")
         return [
-            (ri.ingredient, ri.unit, (Decimal(ri.quantity) * multiplier).quantize(Decimal("0.01")))
+            (ri.ingredient, ri.unit, ri.quantity * multiplier)
             for ri in self.recipe_ingredients.select_related("ingredient", "unit")
         ]
+
+    def calculate_average_rating(self):
+        """Return the average of submitted ratings, or None when there are none."""
+        return self.reviews.aggregate(average=Avg("rating"))["average"]
 
     def multiplier_for(self, servings):
         """How much to scale the recipe to make `servings` servings."""
@@ -137,7 +142,7 @@ class RecipeIngredient(models.Model):
         blank=True,
         related_name="recipe_ingredients",
     )
-    quantity = models.IntegerField()
+    quantity = models.DecimalField(max_digits=12, decimal_places=3)
 
     class Meta:
         constraints = [
@@ -161,7 +166,7 @@ class UserIngredient(models.Model):
         blank=True,
         related_name="user_ingredients",
     )
-    quantity = models.IntegerField()
+    quantity = models.DecimalField(max_digits=12, decimal_places=3)
 
     class Meta:
         constraints = [
@@ -196,8 +201,13 @@ class Review(models.Model):
     )
     recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE, related_name="reviews")
     date = models.DateTimeField(auto_now_add=True)
-    rating = models.IntegerField(
+    rating = models.DecimalField(max_digits=4, decimal_places=3,
         validators=[MinValueValidator(limit_value=1), MaxValueValidator(limit_value=5)])
+    review_value = models.GeneratedField(
+        expression=models.F("rating"),
+        output_field=models.DecimalField(max_digits=4, decimal_places=3),
+        db_persist=True,
+    )
     comment = models.TextField(blank=True)
 
     class Meta:

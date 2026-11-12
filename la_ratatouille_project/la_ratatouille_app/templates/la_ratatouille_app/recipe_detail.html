@@ -8,7 +8,7 @@
     <p><a href="{% url 'recipe_edit' recipe.id %}">Edit recipe</a>
        <a href="{% url 'recipe_delete' recipe.id %}">Delete recipe</a></p>
 {% endif %}
-<p>Average rating: {% if average_rating != None %}{{ average_rating|floatformat:1 }} / 5{% else %}Not rated yet{% endif %}</p>
+<p>Average rating: {% if average_rating != None %}{{ average_rating|floatformat:"-3" }} / 5{% else %}Not rated yet{% endif %}</p>
 {% if user.is_authenticated %}
     <form method="post" action="{% url 'rate_recipe' recipe.id %}">
         {% csrf_token %}
@@ -51,7 +51,7 @@
 <h2>Reviews</h2>
 
 {% for review in reviews %}
-    <p>Rating: {{ review.rating }}/5</p>
+    <p>Rating: {{ review.rating|floatformat:"-3" }}/5</p>
 
     {% if review.comment %}
         <p>{{ review.comment }}</p>
@@ -108,7 +108,7 @@
 <h2>Ingredients for {{ servings }} serving{{ servings|pluralize }}</h2>
 <ul>
   {% for ingredient, unit, amount in lines %}
-    <li>{{ amount|floatformat:"-2" }} {{ unit|default:"" }} {{ ingredient }}</li>
+    <li>{{ amount|floatformat:"-6" }} {{ unit|default:"" }} {{ ingredient }}</li>
   {% endfor %}
 </ul>
 
@@ -119,7 +119,7 @@
 {% else %}
   <ul>
     {% for ingredient, unit, needed, have in missing %}
-      <li>{{ ingredient }}: need {{ needed|floatformat:"-2" }} {{ unit|default:"" }}, you have {{ have|floatformat:"-2" }}</li>
+      <li>{{ ingredient }}: need {{ needed|floatformat:"-6" }} {{ unit|default:"" }}, you have {{ have|floatformat:"-6" }}</li>
     {% endfor %}
   </ul>
 {% endif %}

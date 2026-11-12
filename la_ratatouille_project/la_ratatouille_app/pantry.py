@@ -6,6 +6,8 @@ This class wraps the managers that already exist on User:
     user.user_ingredients   the UserIngredient rows (ingredient, unit, quantity)
     user.pantry             the Ingredient objects (Ingredient.users, related_name="pantry")
 """
+from decimal import Decimal, InvalidOperation
+
 from .models import UserIngredient
 
 
@@ -40,12 +42,18 @@ class Pantry:
     # ------------------------------------------------------------ UC 52 Edit Ingredient in Pantry
     def add_ingredient(self, ingredient, quantity, unit=None):
         """Add an ingredient or change its amount. 0 removes it. (class diagram: addIngredient)"""
-        quantity = int(quantity)
+        try:
+            quantity = Decimal(str(quantity))
+        except InvalidOperation as exc:
+            raise ValueError("Quantity must be a number.") from exc
+        if not quantity.is_finite():
+            raise ValueError("Quantity must be a finite number.")
         if quantity < 0:
             raise ValueError("Quantity can't be negative.")
         if quantity == 0:
             self.remove_ingredient(ingredient)
             return None
+        quantity = UserIngredient._meta.get_field("quantity").clean(quantity, None)
         item, _ = UserIngredient.objects.update_or_create(
             user=self.user, ingredient=ingredient,
             defaults={"unit": unit, "quantity": quantity},

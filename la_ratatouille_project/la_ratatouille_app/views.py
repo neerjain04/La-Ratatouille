@@ -1,13 +1,14 @@
-from django.contrib.auth import authenticate, login, logout
 from .forms import SignUpForm
+from django.contrib.auth.views import LoginView
+from django.core.exceptions import ValidationError
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import HttpResponse
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.db import transaction
 from django.views.decorators.http import require_POST
 from .pantry import Pantry
-from .models import Ingredient, Recipe, Review, Favorite
+from .services import RecipeService, ReviewService, UserService
+from .models import Ingredient, Recipe, Review, Favorite, Profile
 from .forms import (
     BatchSizeForm, PantryItemForm, SearchForm, ReviewForm,
     RatingForm, RecipeForm, RecipeIngredientFormSet,
@@ -37,28 +38,12 @@ def add_comment(request, recipe_id):
 
     if form.is_valid():
 
-        existing_review = Review.objects.filter(
-            user=request.user,
-            recipe=recipe
-        ).first()
-
-        if existing_review:
-
-            if existing_review.comment:
-                return HttpResponse(
-                    "You have already commented on this recipe.",
-                    status=400
-                )
-
-            # Add a comment while keeping the existing rating
-            existing_review.comment = form.cleaned_data["comment"]
-            existing_review.save()
-
-        else:
-            review = form.save(commit=False)
-            review.user = request.user
-            review.recipe = recipe
-            review.save()
+        try:
+            UserService.add_review(
+                request.user, recipe, form.cleaned_data["rating"], form.cleaned_data["comment"]
+            )
+        except ValidationError as error:
+            return HttpResponse(error.messages[0], status=400)
 
         return redirect("recipe_detail", recipe_id=recipe_id)
 
@@ -80,8 +65,7 @@ def remove_comment(request, review_id):
     )
 
     # Remove only the comment, keeping the rating
-    review.comment = ""
-    review.save()
+    UserService.remove_review(review)
 
     return redirect("recipe_detail", recipe_id=review.recipe.id)
 
@@ -175,8 +159,7 @@ def edit_comment(request, review_id):
             return HttpResponse("Comment cannot be empty.", status=400)
 
         # Update only the comment
-        review.comment = new_comment
-        review.save()
+        UserService.edit_review(review, new_comment)
 
         # Return to the recipe page
         return redirect("recipe_detail", recipe_id=review.recipe.id)
@@ -198,10 +181,7 @@ def favorite_recipe(request, recipe_id):
     recipe = get_object_or_404(Recipe, id=recipe_id)
 
     # Add the recipe to user's favorites
-    Favorite.objects.get_or_create(
-        user=request.user,
-        recipe=recipe
-    )
+    UserService.favorite_recipe(request.user, recipe)
 
     # Return to the recipe page
     return redirect("recipe_detail", recipe_id=recipe_id)
@@ -218,10 +198,7 @@ def unfavorite_recipe(request, recipe_id):
     recipe = get_object_or_404(Recipe, id=recipe_id)
 
     # Remove the recipe from user's favorites
-    Favorite.objects.filter(
-        user=request.user,
-        recipe=recipe
-    ).delete()
+    UserService.unfavorite_recipe(request.user, recipe)
 
     # Return to the recipe page
     return redirect("recipe_detail", recipe_id=recipe_id)
@@ -235,7 +212,9 @@ def pantry(request):
     form = PantryItemForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
-        item = my_pantry.add_ingredient(data["ingredient"], data["quantity"], data["unit"])
+        item = UserService.add_ingredient_to_pantry(
+            request.user, data["ingredient"], data["quantity"], data["unit"]
+        )
         if item is None:
             messages.success(request, f"Removed {data['ingredient']}.")
         else:
@@ -275,25 +254,30 @@ def recipe_detail(request, recipe_id):
     user_review = Review.objects.filter(user=request.user, recipe=recipe).first()
     context = {
         "recipe": recipe, "batch_form": batch_form, "servings": servings,
-        "lines": recipe.scale_batch(multiplier),
-        "missing": recipe.get_missing_ingredients(Pantry(request.user), multiplier),
+        "lines": RecipeService.scale_batch(recipe, multiplier),
+        "missing": RecipeService.get_missing_ingredients(recipe, Pantry(request.user), multiplier),
         "reviews": recipe.reviews.select_related("user"),
         "review_form": ReviewForm(),
         "rating_form": RatingForm(initial={"rating": user_review.rating} if user_review else None),
         "user_review": user_review,
-        "average_rating": recipe.reviews.aggregate(average=Avg("rating"))["average"],
+        "average_rating": RecipeService.calculate_average_rating(recipe),
         "is_favorite": Favorite.objects.filter(user=request.user, recipe=recipe).exists(),
     }
     return render(request, "la_ratatouille_app/recipe_detail.html", context)
 
 # User Authentication
 
+class UserLoginView(LoginView):
+    def form_valid(self, form):
+        UserService.login_user(self.request, form.get_user())
+        return redirect(self.get_success_url())
+
+
 def signup(request):
     if request.method == "POST":
         form = SignUpForm(request.POST)
         if form.is_valid():
-            user = form.save()
-            login(request, user)
+            UserService.sign_up(request, form)
             return redirect("pantry")
     else:
         form = SignUpForm()
@@ -306,10 +290,9 @@ def user_login(request):
         username = request.POST.get("username")
         password = request.POST.get("password")
 
-        user = authenticate(request, username=username, password=password)
+        user = UserService.login(request, username, password)
 
         if user is not None:
-            login(request, user)
             return redirect("index")
         else:
             return render(request, "la_ratatouille_app/login.html", {
@@ -321,7 +304,7 @@ def user_login(request):
 
 @require_POST
 def user_logout(request):
-    logout(request)
+    UserService.logout(request)
     return redirect("login")
 
 
@@ -348,14 +331,7 @@ def recipe_create(request):
     form_valid = form.is_valid() if request.method == "POST" else False
     ingredients_valid = ingredient_formset.is_valid() if request.method == "POST" else False
     if form_valid and ingredients_valid:
-        # Save the recipe and ingredient rows together, or not at all.
-        with transaction.atomic():
-            recipe = form.save(commit=False)
-            recipe.user = request.user
-            recipe.save()
-            recipe.tags.set(form.cleaned_data["tags"])
-            ingredient_formset.instance = recipe
-            ingredient_formset.save()
+        recipe = UserService.add_recipe(request.user, form, ingredient_formset)
         messages.success(request, "Recipe added.")
         return redirect("recipe_detail", recipe_id=recipe.pk)
     return render(request, "la_ratatouille_app/recipe_form.html", {
@@ -372,10 +348,7 @@ def recipe_edit(request, recipe_id):
     form_valid = form.is_valid() if request.method == "POST" else False
     ingredients_valid = ingredient_formset.is_valid() if request.method == "POST" else False
     if form_valid and ingredients_valid:
-        with transaction.atomic():
-            recipe = form.save()
-            recipe.tags.set(form.cleaned_data["tags"])
-            ingredient_formset.save()
+        recipe = UserService.edit_recipe(form, ingredient_formset)
         messages.success(request, "Recipe updated.")
         return redirect("recipe_detail", recipe_id=recipe.pk)
     return render(request, "la_ratatouille_app/recipe_form.html", {
@@ -387,7 +360,7 @@ def recipe_edit(request, recipe_id):
 def recipe_delete(request, recipe_id):
     recipe = get_object_or_404(Recipe, pk=recipe_id, user=request.user)
     if request.method == "POST":
-        recipe.delete()
+        UserService.delete_recipe(recipe)
         messages.success(request, "Recipe deleted.")
         return redirect("my_recipes")
     return render(request, "la_ratatouille_app/recipe_confirm_delete.html", {"recipe": recipe})
@@ -397,26 +370,39 @@ class EditProfileForm(forms.ModelForm):
         fields = ["username", "email"]
 
 
+class EditProfilePhotoForm(forms.ModelForm):
+    class Meta:
+        model = Profile
+        fields = ["photo"]
+
+
 @login_required
 def profile(request):
-    return render(request, "la_ratatouille_app/profile.html")
+    user_profile = Profile.objects.filter(user=request.user).first()
+    return render(request, "la_ratatouille_app/profile.html", {"user_profile": user_profile})
 
 
 @login_required
 def edit_profile(request):
+    user_profile = Profile.objects.filter(user=request.user).first()
+    if user_profile is None:
+        user_profile = Profile(user=request.user)
     if request.method == "POST":
         form = EditProfileForm(request.POST, instance=request.user)
-
-        if form.is_valid():
-            form.save()
+        photo_form = EditProfilePhotoForm(request.POST, request.FILES, instance=user_profile)
+        form_valid = form.is_valid()
+        photo_valid = photo_form.is_valid()
+        if form_valid and photo_valid:
+            UserService.update_profile(form, photo_form)
             return redirect("profile")
     else:
         form = EditProfileForm(instance=request.user)
+        photo_form = EditProfilePhotoForm(instance=user_profile)
 
     return render(
         request,
         "la_ratatouille_app/edit_profile.html",
-        {"form": form},
+        {"form": form, "photo_form": photo_form},
     )
 
 
@@ -426,11 +412,7 @@ def rate_recipe(request, recipe_id):
     recipe = get_object_or_404(Recipe, pk=recipe_id)
     form = RatingForm(request.POST)
     if form.is_valid():
-        # Ratings share a Review with comments; updating the rating must keep the comment.
-        Review.objects.update_or_create(
-            user=request.user, recipe=recipe,
-            defaults={"rating": form.cleaned_data["rating"]},
-        )
+        ReviewService.update_review(request.user, recipe, form.cleaned_data["rating"])
         messages.success(request, "Your rating was saved.")
     else:
         messages.error(request, "Choose a rating from 1 to 5 stars.")
@@ -440,7 +422,5 @@ def rate_recipe(request, recipe_id):
 @login_required
 @require_POST
 def delete_account(request):
-    user = request.user
-    logout(request)
-    user.delete()
+    UserService.delete_profile(request)
     return redirect("index")

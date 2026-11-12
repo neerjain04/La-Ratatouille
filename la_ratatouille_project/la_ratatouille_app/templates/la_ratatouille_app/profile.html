@@ -3,6 +3,9 @@
 {% block body %}
 <h1>My Profile</h1>
 
+{% if user_profile.photo %}
+<img src="{{ user_profile.photo.url }}" alt="Profile photo" style="max-width: 200px; height: auto;">
+{% endif %}
 <p><strong>Username:</strong> {{ user.username }}</p>
 <p><strong>Email:</strong> {{ user.email }}</p>
 

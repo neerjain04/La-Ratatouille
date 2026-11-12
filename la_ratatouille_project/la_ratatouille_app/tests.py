@@ -1,10 +1,18 @@
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.contrib.auth.models import User
 from .models import *
 from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from .pantry import Pantry
+from .services import ReviewService
+from django.core.exceptions import ValidationError
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+from django.core.files.uploadedfile import SimpleUploadedFile
+from io import BytesIO
+from tempfile import TemporaryDirectory
+from PIL import Image
 
 
 class SearchTests(TestCase):
@@ -267,7 +275,7 @@ class RecipeManagementTests(TestCase):
         response = self.client.post(reverse("recipe_create"), data)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "This field is required")
-        self.assertContains(response, "Ensure this value is greater than or equal to 1")
+        self.assertContains(response, "Ensure this value is greater than or equal to 0.001")
         self.assertFalse(Recipe.objects.exists())
 
     def test_create_rejects_duplicate_ingredients(self):
@@ -276,6 +284,68 @@ class RecipeManagementTests(TestCase):
         response = self.client.post(reverse("recipe_create"), data)
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Recipe.objects.exists())
+
+    def test_fractional_recipe_amounts_and_calories_survive_save_and_edit(self):
+        data = self.recipe_data()
+        data["calories_per_serving"] = "124.375"
+        data["recipe_ingredients-0-quantity"] = "0.125"
+        response = self.client.post(reverse("recipe_create"), data)
+        recipe = Recipe.objects.get(name="Soup")
+        self.assertRedirects(response, reverse("recipe_detail", args=[recipe.pk]))
+        recipe.refresh_from_db()
+        self.assertEqual(recipe.calories_per_serving, Decimal("124.375"))
+        item = recipe.recipe_ingredients.get(ingredient=self.tomato)
+        self.assertEqual(item.quantity, Decimal("0.125"))
+        self.assertContains(self.client.get(reverse("recipe_detail", args=[recipe.pk])), "0.125")
+        data["recipe_ingredients-INITIAL_FORMS"] = "2"
+        data["recipe_ingredients-0-id"] = str(item.pk)
+        data["recipe_ingredients-1-id"] = str(recipe.recipe_ingredients.get(ingredient=self.onion).pk)
+        data["recipe_ingredients-0-quantity"] = "0.375"
+        data["calories_per_serving"] = "125.25"
+        self.assertRedirects(
+            self.client.post(reverse("recipe_edit", args=[recipe.pk]), data),
+            reverse("recipe_detail", args=[recipe.pk]),
+        )
+        recipe.refresh_from_db()
+        item.refresh_from_db()
+        self.assertEqual(recipe.calories_per_serving, Decimal("125.250"))
+        self.assertEqual(item.quantity, Decimal("0.375"))
+
+    def test_fractional_pantry_amounts_and_missing_ingredients(self):
+        recipe = self.make_recipe()
+        item = recipe.recipe_ingredients.get()
+        item.quantity = Decimal("1.125")
+        item.save()
+        response = self.client.post(reverse("pantry"), {
+            "ingredient": self.tomato.pk, "quantity": "0.625", "unit": self.unit.pk,
+        })
+        self.assertRedirects(response, reverse("pantry"))
+        stored = UserIngredient.objects.get(user=self.user, ingredient=self.tomato)
+        self.assertEqual(stored.quantity, Decimal("0.625"))
+        missing = recipe.get_missing_ingredients(Pantry(self.user))
+        self.assertEqual(missing[0][2:], (Decimal("1.125"), Decimal("0.625")))
+        self.assertContains(self.client.get(reverse("recipe_detail", args=[recipe.pk])), "1.125")
+        Pantry(self.user).add_ingredient(self.tomato, Decimal("1.125"), self.unit)
+        self.assertEqual(recipe.get_missing_ingredients(Pantry(self.user)), [])
+        Pantry(self.user).add_ingredient(self.tomato, Decimal("0"), self.unit)
+        self.assertFalse(UserIngredient.objects.filter(user=self.user, ingredient=self.tomato).exists())
+
+    def test_scaling_small_quantities_does_not_hide_missing_ingredients(self):
+        recipe = self.make_recipe()
+        item = recipe.recipe_ingredients.get()
+        item.quantity = Decimal("0.001")
+        item.save()
+        missing = recipe.get_missing_ingredients(Pantry(self.user), Decimal("0.5"))
+        self.assertEqual(missing[0][2], Decimal("0.0005"))
+        response = self.client.get(reverse("recipe_detail", args=[recipe.pk]), {"servings": 1})
+        self.assertContains(response, "0.0005")
+
+    def test_calculate_average_rating(self):
+        recipe = self.make_recipe()
+        self.assertIsNone(recipe.calculate_average_rating())
+        Review.objects.create(recipe=recipe, user=self.user, rating=2)
+        Review.objects.create(recipe=recipe, user=self.other, rating=5)
+        self.assertEqual(recipe.calculate_average_rating(), 3.5)
 
     def test_edit_updates_recipe_and_ingredients(self):
         recipe = self.make_recipe()
@@ -326,7 +396,7 @@ class RecipeManagementTests(TestCase):
         self.assertRedirects(self.client.post(url, {"rating": "3"}), reverse("recipe_detail", args=[recipe.pk]))
         review = Review.objects.get(recipe=recipe, user=self.user)
         self.assertEqual((review.rating, review.comment), (3, "Good soup"))
-        self.assertContains(self.client.get(reverse("recipe_detail", args=[recipe.pk])), "4.0 / 5")
+        self.assertContains(self.client.get(reverse("recipe_detail", args=[recipe.pk])), "4 / 5")
         self.client.post(url, {"rating": "6"})
         review.refresh_from_db()
         self.assertEqual(review.rating, 3)
@@ -338,6 +408,67 @@ class RecipeManagementTests(TestCase):
         self.client.post(reverse("add_comment", args=[recipe.pk]), {"rating": "5", "comment": "Nice"})
         review = Review.objects.get(recipe=recipe, user=self.user)
         self.assertEqual((review.rating, review.comment), (4, "Nice"))
+
+    def test_fractional_rating_is_mirrored_and_preserves_comments(self):
+        recipe = self.make_recipe()
+        Review.objects.create(recipe=recipe, user=self.user, rating=2, comment="Good soup")
+        Review.objects.create(recipe=recipe, user=self.other, rating=5)
+        url = reverse("rate_recipe", args=[recipe.pk])
+        self.assertRedirects(self.client.post(url, {"rating": "3.125"}), reverse("recipe_detail", args=[recipe.pk]))
+        review = Review.objects.get(user=self.user, recipe=recipe)
+        self.assertEqual(review.rating, Decimal("3.125"))
+        self.assertEqual(review.review_value, Decimal("3.125"))
+        self.assertEqual(review.comment, "Good soup")
+        self.assertContains(self.client.get(reverse("recipe_detail", args=[recipe.pk])), "3.125/5")
+        self.assertEqual(recipe.calculate_average_rating(), Decimal("4.0625"))
+        Review.objects.filter(pk=review.pk).update(rating=Decimal("4.75"))
+        review.refresh_from_db()
+        self.assertEqual(review.review_value, Decimal("4.750"))
+
+    def test_review_form_accepts_fractional_rating_and_enforces_range(self):
+        recipe = self.make_recipe()
+        url = reverse("add_comment", args=[recipe.pk])
+        self.assertRedirects(
+            self.client.post(url, {"rating": "3.75", "comment": "Nice"}),
+            reverse("recipe_detail", args=[recipe.pk]),
+        )
+        review = Review.objects.get(user=self.user, recipe=recipe)
+        self.assertEqual(review.rating, Decimal("3.750"))
+        self.assertEqual(review.review_value, Decimal("3.750"))
+        self.client.post(reverse("rate_recipe", args=[recipe.pk]), {"rating": "5.001"})
+        review.refresh_from_db()
+        self.assertEqual(review.rating, Decimal("3.750"))
+        self.assertEqual(self.client.post(url, {"rating": "0.5", "comment": "invalid"}).status_code, 400)
+
+    def test_fractional_rating_with_later_comment_and_search(self):
+        recipe = self.make_recipe()
+        self.client.post(reverse("rate_recipe", args=[recipe.pk]), {"rating": "3.25"})
+        self.client.post(reverse("add_comment", args=[recipe.pk]), {"rating": "4", "comment": "Nice"})
+        review = Review.objects.get(user=self.user, recipe=recipe)
+        self.assertEqual(review.rating, Decimal("3.250"))
+        self.assertEqual(review.review_value, Decimal("3.250"))
+        self.assertEqual(review.comment, "Nice")
+        response = self.client.get(reverse("search"), {"min_rating": "3.2", "items_per_page": "10"})
+        self.assertContains(response, recipe.name)
+        response = self.client.get(reverse("search"), {"min_rating": "3.3", "items_per_page": "10"})
+        self.assertNotContains(response, recipe.name)
+
+    def test_review_service_rejects_invalid_ratings(self):
+        recipe = self.make_recipe()
+        for value in ("0.999", "5.001", "3.1234", "NaN"):
+            with self.assertRaises(ValidationError):
+                ReviewService.update_review(self.user, recipe, value)
+        self.assertFalse(Review.objects.filter(recipe=recipe).exists())
+
+    def test_authentication_login_view(self):
+        self.user.set_password("SoupCooker-482!")
+        self.user.save()
+        self.client.logout()
+        response = self.client.post(reverse("login"), {
+            "username": "cook", "password": "SoupCooker-482!",
+        })
+        self.assertRedirects(response, reverse("pantry"))
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.user.pk)
 
     def test_favorites_list_uses_existing_favorite_actions(self):
         recipe = self.make_recipe(user=self.other)
@@ -382,3 +513,87 @@ class RecipeManagementTests(TestCase):
             fetch_redirect_response=False,
         )
         self.assertContains(self.client.get(reverse("login")), "Sign")
+
+    def test_profile_navigation_and_update_preserve_recipe_access(self):
+        self.assertContains(self.client.get(reverse("index")), 'href="%s"' % reverse("profile"))
+        self.assertContains(self.client.get(reverse("profile")), "cook")
+        response = self.client.post(reverse("edit_profile"), {
+            "username": "updated-cook", "email": "cook@example.com",
+        })
+        self.assertRedirects(response, reverse("profile"))
+        self.assertEqual(self.client.get(reverse("recipe_create")).status_code, 200)
+
+    def test_profile_photo_upload_display_and_clear(self):
+        image_bytes = BytesIO()
+        Image.new("RGB", (2, 2), "red").save(image_bytes, format="PNG")
+        with TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
+            image = SimpleUploadedFile("profile.png", image_bytes.getvalue(), content_type="image/png")
+            response = self.client.post(reverse("edit_profile"), {
+                "username": "cook", "email": "cook@example.com", "photo": image,
+            })
+            self.assertRedirects(response, reverse("profile"))
+            profile = Profile.objects.get(user=self.user)
+            self.assertTrue(profile.photo.name)
+            self.assertContains(self.client.get(reverse("profile")), profile.photo.url)
+            response = self.client.post(reverse("edit_profile"), {
+                "username": "cook", "email": "cook@example.com", "photo-clear": "on",
+            })
+            self.assertRedirects(response, reverse("profile"))
+            profile.refresh_from_db()
+            self.assertFalse(profile.photo)
+
+    def test_invalid_profile_photo_does_not_save_other_changes(self):
+        with TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
+            image = SimpleUploadedFile("bad.png", b"not an image", content_type="image/png")
+            response = self.client.post(reverse("edit_profile"), {
+                "username": "changed", "email": "cook@example.com", "photo": image,
+            })
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "Upload a valid image")
+            self.user.refresh_from_db()
+            self.assertEqual(self.user.username, "cook")
+
+
+class DecimalMigrationTests(TransactionTestCase):
+    """Existing whole-number amounts must survive the decimal schema migration."""
+
+    def test_existing_quantities_and_calories_are_preserved(self):
+        executor = MigrationExecutor(connection)
+        old_target = [("la_ratatouille_app", "0005_usertag_tag_users_and_more")]
+        new_target = [("la_ratatouille_app", "0007_review_review_value_alter_review_rating")]
+        executor.migrate(old_target)
+        old_apps = executor.loader.project_state(old_target).apps
+        user = old_apps.get_model("auth", "User").objects.create(username="migration-user")
+        ingredient = old_apps.get_model("la_ratatouille_app", "Ingredient").objects.create(name="Flour")
+        recipe = old_apps.get_model("la_ratatouille_app", "Recipe").objects.create(
+            name="Bread", instructions="Bake", calories_per_serving=120,
+            num_servings=2, prep_time=10, user_id=user.pk,
+        )
+        old_apps.get_model("la_ratatouille_app", "RecipeIngredient").objects.create(
+            recipe_id=recipe.pk, ingredient_id=ingredient.pk, quantity=3,
+        )
+        old_apps.get_model("la_ratatouille_app", "UserIngredient").objects.create(
+            user_id=user.pk, ingredient_id=ingredient.pk, quantity=5,
+        )
+        old_apps.get_model("la_ratatouille_app", "Review").objects.create(
+            user_id=user.pk, recipe_id=recipe.pk, rating=4, comment="Existing review",
+        )
+        executor = MigrationExecutor(connection)
+        executor.migrate(new_target)
+        new_apps = executor.loader.project_state(new_target).apps
+        self.assertEqual(
+            new_apps.get_model("la_ratatouille_app", "Recipe").objects.get(pk=recipe.pk).calories_per_serving,
+            Decimal("120.000"),
+        )
+        self.assertEqual(
+            new_apps.get_model("la_ratatouille_app", "RecipeIngredient").objects.get(recipe_id=recipe.pk).quantity,
+            Decimal("3.000"),
+        )
+        self.assertEqual(
+            new_apps.get_model("la_ratatouille_app", "UserIngredient").objects.get(user_id=user.pk).quantity,
+            Decimal("5.000"),
+        )
+        review = new_apps.get_model("la_ratatouille_app", "Review").objects.get(recipe_id=recipe.pk)
+        self.assertEqual(review.rating, Decimal("4.000"))
+        self.assertEqual(review.review_value, Decimal("4.000"))
+        self.assertEqual(review.comment, "Existing review")

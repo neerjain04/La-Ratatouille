@@ -1,5 +1,6 @@
 from django import forms
 from django.forms import inlineformset_factory
+from decimal import Decimal
 from .models import Ingredient, Tag, Review, Unit, Recipe, RecipeIngredient
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.contrib.auth.forms import UserCreationForm
@@ -65,16 +66,9 @@ class SearchForm(forms.Form):
 
 # Review Form
 class ReviewForm(forms.ModelForm):
-    rating = forms.TypedChoiceField(
-        choices=[
-            (1, "1 Star"),
-            (2, "2 Stars"),
-            (3, "3 Stars"),
-            (4, "4 Stars"),
-            (5, "5 Stars")
-        ],
-        coerce=int,
-        required=True
+    rating = forms.DecimalField(
+        min_value=1, max_value=5, max_digits=4, decimal_places=3,
+        help_text="Enter a rating from 1 to 5; decimals are allowed.",
     )
 
     class Meta:
@@ -90,7 +84,7 @@ class ReviewForm(forms.ModelForm):
 class PantryItemForm(forms.Form):
     """UC 52: add an ingredient or change its amount. Quantity 0 removes it."""
     ingredient = forms.ModelChoiceField(queryset=Ingredient.objects.all())
-    quantity = forms.IntegerField(min_value=0)
+    quantity = forms.DecimalField(max_digits=12, decimal_places=3, min_value=0)
     unit = forms.ModelChoiceField(queryset=Unit.objects.all(), required=False)
 
 
@@ -116,7 +110,7 @@ class SignUpForm(UserCreationForm):
         return email
 class RecipeForm(forms.ModelForm):
     """Validate the details a user supplies when adding or editing a recipe."""
-    calories_per_serving = forms.IntegerField(min_value=0)
+    calories_per_serving = forms.DecimalField(max_digits=12, decimal_places=3, min_value=0)
     num_servings = forms.IntegerField(min_value=1, label="Servings")
     prep_time = forms.IntegerField(min_value=0, label="Preparation time (minutes)")
     tags = forms.ModelMultipleChoiceField(queryset=Tag.objects.all(), required=False)
@@ -132,7 +126,7 @@ class RecipeForm(forms.ModelForm):
 
 
 class RecipeIngredientForm(forms.ModelForm):
-    quantity = forms.IntegerField(min_value=1)
+    quantity = forms.DecimalField(max_digits=12, decimal_places=3, min_value=Decimal("0.001"))
 
     class Meta:
         model = RecipeIngredient
@@ -146,8 +140,8 @@ RecipeIngredientFormSet = inlineformset_factory(
 
 
 class RatingForm(forms.Form):
-    rating = forms.TypedChoiceField(
-        choices=[(value, f"{value} star{'s' if value != 1 else ''}") for value in range(1, 6)],
-        coerce=int,
+    rating = forms.DecimalField(
+        min_value=1, max_value=5, max_digits=4, decimal_places=3,
         label="Your rating",
+        help_text="Enter a rating from 1 to 5; decimals are allowed.",
     )
