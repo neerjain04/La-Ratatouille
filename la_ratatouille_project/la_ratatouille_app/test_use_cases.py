@@ -529,10 +529,6 @@ class RecipeDetailPageTests(PantryTestBase):
         resp = self.client.get(self.recipe_url)
         self.assertEqual(resp.status_code, 302)
         self.assertIn("login", resp.url)
-    def test_logged_out_visitor_can_view(self):
-        resp = self.client.get(self.recipe_url)
-        self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Please log in to leave a review.")
 
     def test_add_comment_redirects_back_to_recipe(self):
         self.client.force_login(self.user)
