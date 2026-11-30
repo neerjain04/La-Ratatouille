@@ -48,7 +48,12 @@
 
 <p>Makes {{ recipe.num_servings }} serving{{ recipe.num_servings|pluralize }}. Prep time {{ recipe.prep_time }} min.</p>
 
-<!-- Adjust Batch Size (3.1.14) -->
+<!-- Adjust Batch Size (3.1.31): 1x/2x/3x/4x buttons, or type any number of servings -->
+<form method="GET">
+    {% for times, button_servings in batch_buttons %}
+        <button type="submit" name="servings" value="{{ button_servings }}"{% if button_servings == servings %} disabled{% endif %}>{{ times }}x</button>
+    {% endfor %}
+</form>
 <form method="GET">
     {{ batch_form.as_p }}
     <button type="submit">Adjust batch size</button>
@@ -61,7 +66,7 @@
     {% endfor %}
 </ul>
 
-<!-- Determine Missing Ingredients (3.1.25) -->
+<!-- Determine Missing Ingredients (3.1.24): follows the batch size above -->
 {% if user.is_authenticated %}
     <h2>What you're missing</h2>
     {% if not missing %}

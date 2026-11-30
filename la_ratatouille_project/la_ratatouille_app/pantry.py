@@ -22,22 +22,22 @@ class Pantry:
         """Just the Ingredient objects, using the existing user.pantry manager."""
         return self.user.pantry.all()
 
-    # ------------------------------------------------------------ 3.1.26 Create Pantry
+    # ------------------------------------------------------------ 3.1.25 Create Pantry
     @classmethod
     def create(cls, user, starting_items=()):
-        """Start a pantry. It is empty unless starting_items [(ingredient, unit, qty)] are given."""
+        """Start a pantry (called at signup). It is empty unless starting_items [(ingredient, unit, qty)] are given."""
         pantry = cls(user)
         for ingredient, unit, quantity in starting_items:
             pantry.add_ingredient(ingredient, quantity, unit)
         return pantry
 
-    # ------------------------------------------------------------ 3.1.27 Delete Pantry
+    # ------------------------------------------------------------ 3.1.26 Delete Pantry
     def delete(self):
-        """Remove every ingredient from the pantry. Returns how many were removed."""
+        """Remove every ingredient from the pantry (called when the account is deleted). Returns how many were removed."""
         deleted, _ = self.user.user_ingredients.all().delete()
         return deleted
 
-    # ------------------------------------------------------------ 3.1.18 Edit Ingredient in Pantry
+    # ------------------------------------------------------------ Edit Ingredient in Pantry
     def add_ingredient(self, ingredient, quantity, unit=None):
         """Add an ingredient or change its amount. 0 removes it. (class diagram: addIngredient)"""
         quantity = int(quantity)

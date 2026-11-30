@@ -3,6 +3,7 @@ import tempfile
 from decimal import Decimal
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -80,6 +81,22 @@ class CreatePantryTests(PantryTestBase):
     def test_pantry_page_requires_login(self):
         resp = self.client.get(reverse("pantry"))
         self.assertRedirects(resp, f"{reverse('login')}?next={reverse('pantry')}")
+
+    def signup(self):
+        return self.client.post(reverse("signup"), {
+            "username": "cat", "email": "cat@example.com",
+            "password1": "Sup3r-secret-pw", "password2": "Sup3r-secret-pw",
+        })
+
+    def test_signup_creates_pantry(self):
+        with patch("la_ratatouille_app.views.Pantry.create") as create:
+            self.signup()
+        create.assert_called_once_with(get_user_model().objects.get(username="cat"))
+
+    def test_new_user_can_use_pantry_right_after_signup(self):
+        self.signup()                                   # signup also logs the user in
+        resp = self.client.get(reverse("pantry"))
+        self.assertContains(resp, "Your pantry is empty")
 
 
 # ---------------------------------------------------------------------------- Edit Ingredient in Pantry
@@ -274,6 +291,21 @@ class AdjustBatchSizeTests(PantryTestBase):
             self.assertEqual(resp.status_code, 200)
             self.assertContains(resp, "Ingredients for 4 servings")
 
+    def test_page_has_1x_to_4x_buttons(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(self.recipe_url)
+        for times, servings in ((2, 8), (3, 12), (4, 16)):
+            self.assertContains(resp, f'<button type="submit" name="servings" value="{servings}">{times}x</button>',
+                                html=True)
+        self.assertContains(resp, '<button type="submit" name="servings" value="4" disabled>1x</button>', html=True)
+
+    def test_3x_button_triples_amounts(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(self.recipe_url, {"servings": 12})       # what the 3x button sends
+        self.assertContains(resp, "Ingredients for 12 servings")
+        self.assertContains(resp, "6 c Flour")
+        self.assertContains(resp, "9 c Milk")
+
 
 # ---------------------------------------------------------------------------- Determine Missing Ingredients
 class MissingIngredientsTests(PantryTestBase):
@@ -333,6 +365,13 @@ class MissingIngredientsTests(PantryTestBase):
         resp = self.client.get(self.recipe_url, {"servings": 8})
         self.assertContains(resp, "Flour: need 4 c, you have 3")
 
+    def test_enough_for_1x_but_not_2x(self):
+        Pantry.create(self.user, [(self.flour, self.cup, 2), (self.milk, self.cup, 3), (self.egg, self.each, 2)])
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(self.recipe_url), "You have everything you need.")
+        resp = self.client.get(self.recipe_url, {"servings": 8})        # the 2x button
+        self.assertContains(resp, "Milk: need 6 c, you have 3")
+
 
 
 # ---------------------------------------------------------------------------- Delete Pantry
@@ -390,6 +429,81 @@ class DeletePantryTests(PantryTestBase):
         self.assertNotContains(self.client.get(reverse("pantry")), "Delete my pantry")
         self.fill(self.user)
         self.assertContains(self.client.get(reverse("pantry")), "Delete my pantry")
+
+    # Deleting the account (the SRS trigger) deletes the pantry.
+    def test_account_delete_link_on_dashboard(self):
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse("index")), reverse("delete_account"))
+
+    def test_account_delete_get_only_confirms(self):
+        self.fill(self.user)
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("delete_account"))
+        self.assertContains(resp, "This deletes your account and your pantry.")
+        self.assertTrue(get_user_model().objects.filter(pk=self.user.pk).exists())
+        self.assertEqual(UserIngredient.objects.count(), 2)
+
+    def test_account_delete_removes_pantry_and_user(self):
+        self.fill(self.user)
+        self.fill(self.other_user)
+        self.client.force_login(self.user)
+        with patch("la_ratatouille_app.views.Pantry.delete", autospec=True, side_effect=Pantry.delete) as delete:
+            resp = self.client.post(reverse("delete_account"), follow=True)
+        delete.assert_called_once()
+        self.assertRedirects(resp, reverse("index"))
+        self.assertContains(resp, "Your account and pantry were deleted.")
+        self.assertFalse(get_user_model().objects.filter(pk=self.user.pk).exists())
+        self.assertEqual(UserIngredient.objects.filter(user_id=self.user.pk).count(), 0)
+        self.assertEqual(Pantry(self.other_user).items().count(), 2)      # other pantries untouched
+        self.assertFalse(resp.context["user"].is_authenticated)
+
+    def test_account_delete_requires_login(self):
+        resp = self.client.post(reverse("delete_account"))
+        self.assertRedirects(resp, f"{reverse('login')}?next={reverse('delete_account')}")
+
+
+# ---------------------------------------------------------------------------- Retrieve Favorite Recipes
+class FavoriteRecipesTests(PantryTestBase):
+    """3.1.27 uses Neer's favorite views; these check it from the user's side."""
+
+    def favorite(self, recipe):
+        self.client.post(reverse("favorite_recipe", args=[recipe.id]))
+
+    def test_nav_has_favorites_button(self):
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse("index")), f'href="{reverse("favorite_recipes")}"')
+
+    def test_lists_only_my_favorites(self):
+        waffles = Recipe.objects.create(name="Waffles", instructions="Cook.", calories_per_serving=300,
+                                        num_servings=2, prep_time=15, user=self.other_user)
+        self.client.force_login(self.other_user)
+        self.favorite(waffles)
+        self.client.force_login(self.user)
+        self.favorite(self.recipe)
+        resp = self.client.get(reverse("favorite_recipes"))
+        self.assertEqual(list(resp.context["recipes"]), [self.recipe])
+
+    def test_empty_when_no_favorites(self):
+        self.client.force_login(self.user)
+        self.assertEqual(list(self.client.get(reverse("favorite_recipes")).context["recipes"]), [])
+
+    def test_unfavorite_removes_from_list(self):
+        self.client.force_login(self.user)
+        self.favorite(self.recipe)
+        self.client.post(reverse("unfavorite_recipe", args=[self.recipe.id]))
+        self.assertEqual(list(self.client.get(reverse("favorite_recipes")).context["recipes"]), [])
+
+    def test_saved_ai_recipe_can_be_a_favorite(self):
+        recipe = save_draft({"name": "AI Bowl", "instructions": "1. Mix.", "num_servings": 2, "prep_time": 5,
+                             "calories_per_serving": 100, "ingredients": [
+                                 {"name": "Milk", "food_group": "dairy", "quantity": 1, "unit": "cup"}]}, self.user)
+        self.client.force_login(self.user)
+        self.favorite(recipe)
+        self.assertContains(self.client.get(reverse("favorite_recipes")), "AI Bowl")
+
+    def test_requires_login(self):
+        resp = self.client.get(reverse("favorite_recipes"))
+        self.assertRedirects(resp, f"{reverse('login')}?next={reverse('favorite_recipes')}")
 
 
 # ---------------------------------------------------------------------------- Dataset ingredients and food groups
@@ -632,6 +746,7 @@ class AIRecipePageTests(PantryTestBase):
         self.assertRedirects(resp, f"{reverse('login')}?next={reverse('ai_generate_recipe')}")
 
     def test_form_with_grouped_menu(self):
+        Pantry.create(self.user, [(self.milk, self.cup, 2)])
         self.client.force_login(self.user)
         resp = self.client.get(reverse("ai_generate_recipe"))
         self.assertContains(resp, "Make a recipe with AI")
@@ -654,6 +769,7 @@ class AIRecipePageTests(PantryTestBase):
         self.assertNotIn(DRAFT_SESSION_KEY, self.client.session)
 
     def test_save_creates_ai_recipe(self):
+        Pantry.create(self.user, [(self.milk, self.cup, 2)])
         self.client.force_login(self.user)
         self.generate()
         draft = self.client.session[DRAFT_SESSION_KEY]
@@ -693,6 +809,93 @@ class AIRecipePageTests(PantryTestBase):
         self.assertFalse(self.recipe.ai_generated)
         self.client.force_login(self.user)
         self.assertNotContains(self.client.get(self.recipe_url), "recipe AI")
+
+    # ---- 3.1.28 Generate: dashboard button, needs a pantry ingredient
+    def test_dashboard_has_generate_button(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("index"))
+        self.assertContains(resp, f'action="{reverse("ai_generate_recipe")}"')
+        self.assertContains(resp, "Generate recipe")
+
+    def test_empty_pantry_cannot_generate(self):
+        self.client.force_login(self.user)
+        page = self.client.get(reverse("ai_generate_recipe"))
+        self.assertContains(page, "Your pantry is empty.")
+        self.assertNotContains(page, "<button>Generate</button>")
+        resp = self.generate(main_ingredient=self.flour.id)
+        self.assertIsNone(resp.context["draft"])
+        self.assertContains(resp, "Add at least one ingredient to your pantry first.")
+        self.assertNotIn(DRAFT_SESSION_KEY, self.client.session)
+
+    # ---- 3.1.30 Edit Recipe Created by AI (before saving)
+    def make_draft(self):
+        Pantry.create(self.user, [(self.milk, self.cup, 2)])
+        self.client.force_login(self.user)
+        self.generate()
+        return self.client.session[DRAFT_SESSION_KEY]
+
+    def edit_post(self, name="My AI Pancakes", servings=2):
+        """What the edit form sends: recipe fields plus one ingredient row."""
+        return self.client.post(reverse("ai_edit_recipe"), {
+            "name": name, "instructions": "1. Mix.\n2. Cook.", "calories_per_serving": 150,
+            "num_servings": servings, "prep_time": 10,
+            "recipe_ingredients-TOTAL_FORMS": 1, "recipe_ingredients-INITIAL_FORMS": 0,
+            "recipe_ingredients-MIN_NUM_FORMS": 1, "recipe_ingredients-MAX_NUM_FORMS": 1000,
+            "recipe_ingredients-0-ingredient": self.flour.id, "recipe_ingredients-0-quantity": 2,
+            "recipe_ingredients-0-unit": self.cup.id,
+        }, follow=True)
+
+    def test_draft_has_edit_link(self):
+        self.make_draft()
+        self.assertContains(self.generate(), f'href="{reverse("ai_edit_recipe")}"')
+
+    def test_edit_form_starts_with_draft(self):
+        draft = self.make_draft()
+        resp = self.client.get(reverse("ai_edit_recipe"))
+        self.assertContains(resp, "Edit the AI recipe, then save it")
+        self.assertEqual(resp.context["form"].initial["name"], draft["name"][:50])
+        formset = resp.context["ingredient_formset"]
+        self.assertEqual(len(formset.forms), len({l["name"].lower() for l in draft["ingredients"]}))
+        self.assertFalse(Recipe.objects.filter(ai_generated=True).exists())     # nothing saved yet
+
+    def test_edit_then_save(self):
+        self.make_draft()
+        resp = self.edit_post()
+        recipe = Recipe.objects.get(ai_generated=True)
+        self.assertRedirects(resp, reverse("recipe_detail", args=[recipe.id]))
+        self.assertEqual((recipe.name, recipe.user, recipe.num_servings), ("My AI Pancakes", self.user, 2))
+        self.assertEqual(list(recipe.recipe_ingredients.values_list("ingredient__name", "quantity")), [("Flour", 2)])
+        self.assertContains(resp, "Made with the La Ratatouille recipe AI.")
+        self.assertNotIn(DRAFT_SESSION_KEY, self.client.session)
+
+    def test_edited_recipe_shows_missing_and_scales(self):
+        self.make_draft()
+        resp = self.edit_post()                                 # needs 2 c flour, pantry has none
+        self.assertContains(resp, "Flour: need 2 c, you have 0")
+        recipe = Recipe.objects.get(ai_generated=True)
+        resp = self.client.get(reverse("recipe_detail", args=[recipe.id]), {"servings": 4})   # 2x
+        self.assertContains(resp, "Flour: need 4 c, you have 0")
+
+    def test_bad_edit_saves_nothing_and_keeps_draft(self):
+        self.make_draft()
+        resp = self.edit_post(name="")
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.context["form"].errors)
+        self.assertFalse(Recipe.objects.filter(ai_generated=True).exists())
+        self.assertIn(DRAFT_SESSION_KEY, self.client.session)
+
+    def test_edit_without_draft(self):
+        self.client.force_login(self.user)
+        self.assertRedirects(self.client.get(reverse("ai_edit_recipe")), reverse("ai_generate_recipe"))
+
+    def test_edit_needs_login(self):
+        resp = self.client.get(reverse("ai_edit_recipe"))
+        self.assertRedirects(resp, f"{reverse('login')}?next={reverse('ai_edit_recipe')}")
+
+    def test_owner_can_still_edit_after_saving(self):
+        self.make_draft()
+        recipe_url = self.client.post(reverse("ai_save_recipe")).url
+        self.assertContains(self.client.get(recipe_url), "Edit recipe")
 
 
 class TrainRecipeAICommandTests(TestCase):

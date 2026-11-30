@@ -262,7 +262,16 @@ class RecipeAI:
         }
 
 
-# ---------------------------------------------------------------------- Save Recipe Created by AI
+# ---------------------------------------------------------------------- 3.1.29 Save Recipe Created by AI
+def ingredient_for(line):
+    """The Ingredient for one draft line, matched by name. Adds it to the site if it's new."""
+    ingredient = Ingredient.objects.filter(name__iexact=line["name"]).first()
+    if ingredient is None:
+        group = line["food_group"] if line["food_group"] in Ingredient.FoodGroup.values else "other"
+        ingredient = Ingredient.objects.create(name=line["name"][:50], food_group=group)
+    return ingredient
+
+
 def save_draft(draft, user):
     """Save a generate() draft as one of the user's recipes (marked ai_generated). Returns the Recipe."""
     with transaction.atomic():
@@ -272,12 +281,26 @@ def save_draft(draft, user):
             calories_per_serving=draft["calories_per_serving"],
         )
         for line in draft["ingredients"]:
-            ingredient = Ingredient.objects.filter(name__iexact=line["name"]).first()
-            if ingredient is None:
-                group = line["food_group"] if line["food_group"] in Ingredient.FoodGroup.values else "other"
-                ingredient = Ingredient.objects.create(name=line["name"][:50], food_group=group)
             RecipeIngredient.objects.get_or_create(
-                recipe=recipe, ingredient=ingredient,
+                recipe=recipe, ingredient=ingredient_for(line),
                 defaults={"unit": Unit.objects.filter(name=line["unit"]).first(), "quantity": line["quantity"]},
             )
     return recipe
+
+
+# ---------------------------------------------------------------------- 3.1.30 Edit Recipe Created by AI
+def draft_form_data(draft):
+    """Starting values for the Add-recipe forms, so the user can edit a draft before saving it.
+    Returns (recipe_initial, ingredient_rows)."""
+    recipe_initial = {"name": draft["name"][:50], "instructions": draft["instructions"],
+                      "num_servings": draft["num_servings"], "prep_time": draft["prep_time"],
+                      "calories_per_serving": draft["calories_per_serving"]}
+    rows, seen = [], set()
+    for line in draft["ingredients"]:
+        ingredient = ingredient_for(line)
+        if ingredient.pk in seen:           # a recipe lists each ingredient once
+            continue
+        seen.add(ingredient.pk)
+        rows.append({"ingredient": ingredient, "quantity": line["quantity"],
+                     "unit": Unit.objects.filter(name=line["unit"]).first()})
+    return recipe_initial, rows

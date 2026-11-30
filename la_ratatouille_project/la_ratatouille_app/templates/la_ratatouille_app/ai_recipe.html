@@ -5,8 +5,12 @@
 <p>The recipe AI learned which ingredients go together, and how they are cooked, from the recipes in our dataset.
 It starts from what is in your pantry, or from the main ingredient you pick.</p>
 
-{# Generate Recipe Using AI #}
-<form method="post">{% csrf_token %}{{ form.as_p }}<button>Generate</button></form>
+{# 3.1.28 Generate Recipe Using AI #}
+{% if pantry_empty %}
+  <p>Your pantry is empty. <a href="{% url 'pantry' %}">Add at least one ingredient</a> before generating a recipe.</p>
+{% else %}
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button>Generate</button></form>
+{% endif %}
 
 {% if draft %}
   <h2>{{ draft.name }}</h2>
@@ -23,8 +27,9 @@ It starts from what is in your pantry, or from the main ingredient you pick.</p>
   <h3>Instructions</h3>
   <p>{{ draft.instructions|linebreaksbr }}</p>
 
-  {# Save Recipe Created by AI #}
+  {# 3.1.29 Save Recipe Created by AI / 3.1.30 Edit Recipe Created by AI #}
   <form method="post" action="{% url 'ai_save_recipe' %}">{% csrf_token %}<button>Save this recipe</button></form>
+  <p><a href="{% url 'ai_edit_recipe' %}">Edit before saving</a></p>
   <p>Not quite right? Press Generate again for a different recipe.</p>
 {% endif %}
 {% endblock %}
