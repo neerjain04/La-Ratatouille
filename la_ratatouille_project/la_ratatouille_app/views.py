@@ -499,12 +499,13 @@ def edit_profile(request):
                 photo = form.cleaned_data["photo"]
                 if photo:
                     user_profile, _ = Profile.objects.get_or_create(user=request.user)
-                    previous_photo = user_profile.photo
+                    previous_photo_name = user_profile.photo.name
+                    photo_storage = user_profile.photo.storage
                     extension = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}[photo.image.format]
                     user_profile.photo.save(f"{uuid4().hex}.{extension}", photo)
-                    if previous_photo:
+                    if previous_photo_name:
                         transaction.on_commit(
-                            lambda: previous_photo.storage.delete(previous_photo.name),
+                            lambda: photo_storage.delete(previous_photo_name),
                             robust=True,
                         )
             return redirect("profile")
