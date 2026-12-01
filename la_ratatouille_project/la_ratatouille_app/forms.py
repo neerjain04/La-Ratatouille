@@ -126,6 +126,12 @@ class BatchSizeForm(forms.Form):
     """how many servings to make."""
     servings = forms.IntegerField(min_value=1, max_value=500)
 
+class EditProfileForm(forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ["username", "email"]
+
+
 class SignUpForm(UserCreationForm):
     # Add an email field to the signup form
     email = forms.EmailField(required=True)
