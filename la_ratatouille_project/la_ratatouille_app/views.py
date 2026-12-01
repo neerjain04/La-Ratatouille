@@ -1,4 +1,5 @@
 from functools import reduce
+from uuid import uuid4
 
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
@@ -9,7 +10,7 @@ from django.views.decorators.http import require_POST
 from django.db import transaction
 from .pantry import Pantry
 from .recipe_ai import DRAFT_SESSION_KEY, RecipeAI, draft_form_data, save_draft
-from .models import Ingredient, Recipe, Review, Favorite
+from .models import Ingredient, Recipe, Review, Favorite, Profile
 from .forms import (
     AIRecipeForm, BatchSizeForm, PantryItemForm, SearchForm, ReviewForm,
     RatingForm, RecipeForm, RecipeIngredientFormSet,
@@ -491,9 +492,21 @@ def profile(request):
 @login_required
 def edit_profile(request):
     if request.method == "POST":
-        form = EditProfileForm(request.POST, instance=request.user)
+        form = EditProfileForm(request.POST, request.FILES, instance=request.user)
         if form.is_valid():
-            form.save()
+            with transaction.atomic():
+                form.save()
+                photo = form.cleaned_data["photo"]
+                if photo:
+                    user_profile, _ = Profile.objects.get_or_create(user=request.user)
+                    previous_photo = user_profile.photo
+                    extension = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}[photo.image.format]
+                    user_profile.photo.save(f"{uuid4().hex}.{extension}", photo)
+                    if previous_photo:
+                        transaction.on_commit(
+                            lambda: previous_photo.storage.delete(previous_photo.name),
+                            robust=True,
+                        )
             return redirect("profile")
     else:
         form = EditProfileForm(instance=request.user)
