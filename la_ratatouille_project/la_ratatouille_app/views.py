@@ -8,9 +8,10 @@ from django.http import HttpResponse
 from django.views.decorators.http import require_POST
 from django.db import transaction
 from .pantry import Pantry
+from .recipe_ai import DRAFT_SESSION_KEY, RecipeAI, draft_form_data, save_draft
 from .models import Ingredient, Recipe, Review, Favorite
 from .forms import (
-    BatchSizeForm, PantryItemForm, SearchForm, ReviewForm,
+    AIRecipeForm, BatchSizeForm, PantryItemForm, SearchForm, ReviewForm,
     RatingForm, RecipeForm, RecipeIngredientFormSet,
     SignUpForm
 )
@@ -231,6 +232,72 @@ def unfavorite_recipe(request, recipe_id):
     return redirect("recipe_detail", recipe_id=recipe_id)
 
 
+# ---------------------------------------------------------------- Recipe AI
+@login_required
+def ai_generate_recipe(request):
+    """3.1.28 Generate Recipe Using AI: make a recipe from the user's pantry (needs at least one ingredient)."""
+    form = AIRecipeForm(request.POST or None)
+    draft = None
+    pantry_empty = not Pantry(request.user).items().exists()
+    if request.method == "POST" and pantry_empty:
+        messages.error(request, "Add at least one ingredient to your pantry first.")
+    elif request.method == "POST" and form.is_valid():
+        options = form.cleaned_data
+        pantry_names = [item.ingredient.name for item in Pantry(request.user).items()] if options["use_pantry"] else []
+        main = [options["main_ingredient"].name] if options["main_ingredient"] else []
+        draft = RecipeAI.from_file().generate(pantry_names, must_include=main,
+                                              servings=options["servings"], size=options["size"])
+        request.session[DRAFT_SESSION_KEY] = draft      # kept until the user saves it
+    return render(request, "la_ratatouille_app/ai_recipe.html",
+                  {"form": form, "draft": draft, "pantry_empty": pantry_empty})
+
+
+@login_required
+def ai_edit_recipe(request):
+    """3.1.30 Edit Recipe Created by AI: change the draft, then save it. Uses the same forms as Add recipe.
+    (After saving, the owner can still edit it with recipe_edit.)"""
+    draft = request.session.get(DRAFT_SESSION_KEY)
+    if draft is None:
+        messages.error(request, "Generate a recipe first.")
+        return redirect("ai_generate_recipe")
+    if request.method == "POST":
+        form = RecipeForm(request.POST)
+        ingredient_formset = RecipeIngredientFormSet(request.POST)
+        if form.is_valid() and ingredient_formset.is_valid():
+            with transaction.atomic():
+                recipe = form.save(commit=False)
+                recipe.user = request.user
+                recipe.ai_generated = True
+                recipe.save()
+                recipe.tags.set(form.cleaned_data["tags"])
+                ingredient_formset.instance = recipe
+                ingredient_formset.save()
+            del request.session[DRAFT_SESSION_KEY]
+            messages.success(request, f"Saved {recipe.name} to your recipes.")
+            return redirect("recipe_detail", recipe_id=recipe.pk)
+    else:
+        recipe_initial, rows = draft_form_data(draft)
+        form = RecipeForm(initial=recipe_initial)
+        ingredient_formset = RecipeIngredientFormSet(initial=rows)
+        # One row per draft ingredient (the formset always adds min_num rows on top of extra).
+        ingredient_formset.extra = max(len(rows) - ingredient_formset.min_num, 0)
+    return render(request, "la_ratatouille_app/recipe_form.html", {
+        "form": form, "ingredient_formset": ingredient_formset, "title": "Edit the AI recipe, then save it",
+    })
+
+
+@login_required
+@require_POST
+def ai_save_recipe(request):
+    """3.1.29 Save Recipe Created by AI: save the draft as it is."""
+    draft = request.session.pop(DRAFT_SESSION_KEY, None)
+    if draft is None:
+        messages.error(request, "Generate a recipe first.")
+        return redirect("ai_generate_recipe")
+    recipe = save_draft(draft, request.user)
+    messages.success(request, f"Saved {recipe.name} to your recipes.")
+    return redirect("recipe_detail", recipe_id=recipe.id)
+
 # ---------------------------------------------------------------- Pantry
 @login_required
 def pantry(request):
@@ -245,7 +312,11 @@ def pantry(request):
         else:
             messages.success(request, f"Pantry now has {item.quantity} {item.unit or ''} {item.ingredient}.")
         return redirect("pantry")
-    return render(request, "la_ratatouille_app/pantry.html", {"items": my_pantry.items(), "form": form})
+    # Same order as the food groups in the menu, then A-Z, so the template can list them under group headings.
+    group_order = {code: i for i, code in enumerate(Ingredient.FoodGroup.values)}
+    items = sorted(my_pantry.items(), key=lambda item: (group_order.get(item.ingredient.food_group, len(group_order)),
+                                                        item.ingredient.name.lower()))
+    return render(request, "la_ratatouille_app/pantry.html", {"items": items, "form": form})
 
 
 @login_required
@@ -279,6 +350,7 @@ def recipe_detail(request, recipe_id):
     user_review = Review.objects.filter(user=request.user, recipe=recipe).first()
     context = {
         "recipe": recipe, "batch_form": batch_form, "servings": servings,
+        "batch_buttons": [(times, recipe.num_servings * times) for times in (1, 2, 3, 4)],
         "lines": recipe.scale_batch(multiplier),
         "missing": recipe.get_missing_ingredients(Pantry(request.user), multiplier),
         "reviews": recipe.reviews.select_related("user"),
@@ -297,6 +369,7 @@ def signup(request):
         form = SignUpForm(request.POST)
         if form.is_valid():
             user = form.save()
+            Pantry.create(user)     # 3.1.25 Create Pantry: every new user starts with an (empty) pantry
             login(request, user)
             return redirect("index")
     else:
@@ -410,8 +483,14 @@ def rate_recipe(request, recipe_id):
     else:
         messages.error(request, "Choose a rating from 1 to 5 stars.")
     return redirect("recipe_detail", recipe_id=recipe.pk)
+@login_required
 def delete_account(request):
+    """GET shows a confirmation page. POST deletes the pantry (3.1.26 Delete Pantry), then the account."""
+    if request.method != "POST":
+        return render(request, "la_ratatouille_app/account_confirm_delete.html")
     user = request.user
+    Pantry(user).delete()
     logout(request)
     user.delete()
+    messages.success(request, "Your account and pantry were deleted.")
     return redirect("index")

@@ -202,10 +202,7 @@ class SearchTests(TestCase):
         results = response.context.get("recipe_page")
         self.assertLessEqual(results[1].prep_time, results[2].prep_time, "Expect 2nd prep time <= 3rd prep time")
 
-"""
-Tests for the pantry use cases. Run with:
-    python manage.py test la_ratatouille_app
-"""
+# Tests for the pantry, batch size, missing ingredient and recipe AI use cases are in test_use_cases.py
 
 class PantryTestBase(TestCase):
     def setUp(self):

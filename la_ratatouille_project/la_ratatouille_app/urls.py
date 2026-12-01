@@ -8,6 +8,7 @@ urlpatterns = [
     path("signup/", views.signup, name="signup"),
     path("login/", views.user_login, name="login"),
     path("logout/", views.user_logout, name="logout"),
+    path("account/delete/", views.delete_account, name="delete_account"),
 
     # Search feature from main
     path("search/", views.search, name="search"),
@@ -41,4 +42,9 @@ urlpatterns = [
     path("pantry/", views.pantry, name="pantry"),                                 
     path("pantry/delete/", views.pantry_delete, name="pantry_delete"),            
     path("pantry/remove/<int:ingredient_id>/", views.pantry_remove_item, name="pantry_remove_item"), 
+
+    # Recipe AI (generate, edit before saving, save)
+    path("ai/recipe/", views.ai_generate_recipe, name="ai_generate_recipe"),
+    path("ai/recipe/edit/", views.ai_edit_recipe, name="ai_edit_recipe"),
+    path("ai/recipe/save/", views.ai_save_recipe, name="ai_save_recipe"),
 ]
