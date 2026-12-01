@@ -231,8 +231,8 @@ class PantryFoodGroupTests(PantryTestBase):
     def test_pantry_list_under_group_headings(self):
         Pantry.create(self.user, [(self.flour, self.cup, 3), (self.milk, self.cup, 1), (self.egg, self.each, 6)])
         self.client.force_login(self.user)
-        table = self.client.get(reverse("pantry")).content.decode().split("<table>")[1].split("</table>")[0]
-        order = [table.index(text) for text in
+        on_hand = self.client.get(reverse("pantry")).content.decode().split('id="on-hand"', 1)[1].split("</section>", 1)[0]
+        order = [on_hand.index(text) for text in
                  ("Proteins", "Egg", "Dairy &amp; alternatives", "Milk", "Grains, flours &amp; bread", "Flour")]
         self.assertEqual(order, sorted(order))
 
@@ -431,9 +431,9 @@ class DeletePantryTests(PantryTestBase):
         self.assertContains(self.client.get(reverse("pantry")), "Delete my pantry")
 
     # Deleting the account (the SRS trigger) deletes the pantry.
-    def test_account_delete_link_on_dashboard(self):
+    def test_account_delete_link_on_profile(self):
         self.client.force_login(self.user)
-        self.assertContains(self.client.get(reverse("index")), reverse("delete_account"))
+        self.assertContains(self.client.get(reverse("profile")), reverse("delete_account"))
 
     def test_account_delete_get_only_confirms(self):
         self.fill(self.user)
@@ -749,7 +749,7 @@ class AIRecipePageTests(PantryTestBase):
         Pantry.create(self.user, [(self.milk, self.cup, 2)])
         self.client.force_login(self.user)
         resp = self.client.get(reverse("ai_generate_recipe"))
-        self.assertContains(resp, "Make a recipe with AI")
+        self.assertContains(resp, "Generate a recipe")
         self.assertContains(resp, "Let the AI choose")
         self.assertContains(resp, '<optgroup label="Dairy &amp; alternatives">')
         self.assertNotContains(resp, "Save this recipe")
@@ -814,8 +814,8 @@ class AIRecipePageTests(PantryTestBase):
     def test_dashboard_has_generate_button(self):
         self.client.force_login(self.user)
         resp = self.client.get(reverse("index"))
-        self.assertContains(resp, f'action="{reverse("ai_generate_recipe")}"')
-        self.assertContains(resp, "Generate recipe")
+        self.assertContains(resp, f'href="{reverse("ai_generate_recipe")}"')
+        self.assertContains(resp, "Generate a recipe")
 
     def test_empty_pantry_cannot_generate(self):
         self.client.force_login(self.user)

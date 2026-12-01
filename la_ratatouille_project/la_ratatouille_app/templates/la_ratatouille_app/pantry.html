@@ -14,8 +14,8 @@
             <button type="submit">Save ingredient</button>
         </form>
     </section>
-    <section class="panel">
-        <h2>On hand</h2>
+    <section class="panel" aria-labelledby="on-hand">
+        <h2 id="on-hand">On hand</h2>
         {% regroup items by ingredient.get_food_group_display as groups %}
         {% for group in groups %}
             <h3>{{ group.grouper }}</h3>

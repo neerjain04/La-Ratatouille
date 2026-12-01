@@ -1,6 +1,7 @@
 {% extends "la_ratatouille_app/base.html" %}
 {% block body %}
 <section class="hero">
+    {% if user.is_authenticated %}<p>Hi, {{ user.username }}.</p>{% endif %}
     <h1>What’s in your pantry?</h1>
     <p>Keep track of your ingredients and find something to cook.</p>
     <div class="actions">
