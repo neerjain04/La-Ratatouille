@@ -13,7 +13,7 @@ from .models import Ingredient, Recipe, Review, Favorite
 from .forms import (
     AIRecipeForm, BatchSizeForm, PantryItemForm, SearchForm, ReviewForm,
     RatingForm, RecipeForm, RecipeIngredientFormSet,
-    SignUpForm
+    EditProfileForm, SignUpForm
 )
 from django.db.models import F, Q, Count, Avg
 from django.core.paginator import Paginator
@@ -483,6 +483,28 @@ def rate_recipe(request, recipe_id):
     else:
         messages.error(request, "Choose a rating from 1 to 5 stars.")
     return redirect("recipe_detail", recipe_id=recipe.pk)
+@login_required
+def profile(request):
+    return render(request, "la_ratatouille_app/profile.html")
+
+
+@login_required
+def edit_profile(request):
+    if request.method == "POST":
+        form = EditProfileForm(request.POST, instance=request.user)
+        if form.is_valid():
+            form.save()
+            return redirect("profile")
+    else:
+        form = EditProfileForm(instance=request.user)
+
+    return render(
+        request,
+        "la_ratatouille_app/edit_profile.html",
+        {"form": form},
+    )
+
+
 @login_required
 def delete_account(request):
     """GET shows a confirmation page. POST deletes the pantry (3.1.26 Delete Pantry), then the account."""
