@@ -1,11 +1,16 @@
 {% extends "la_ratatouille_app/base.html" %}
 {% block body %}
-<h1>{{ title }}</h1>
-<ul>
+<header class="page-heading">
+    <h1>{{ title }}</h1>
+    {% if request.resolver_match.url_name == 'my_recipes' %}
+        <a class="button" href="{% url 'recipe_create' %}">Add recipe</a>
+    {% endif %}
+</header>
+<div class="card-grid">
     {% for recipe in recipes %}
-        <li><a href="{% url 'recipe_detail' recipe.id %}">{{ recipe.name }}</a></li>
+        <a class="tile" href="{% url 'recipe_detail' recipe.id %}"><strong>{{ recipe.name }}</strong></a>
     {% empty %}
-        <li>No recipes to show.</li>
+        <p class="empty-state">No recipes here yet. <a href="{% url 'search' %}">Browse recipes</a></p>
     {% endfor %}
-</ul>
+</div>
 {% endblock %}

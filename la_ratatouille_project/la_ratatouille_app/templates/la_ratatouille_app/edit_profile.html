@@ -1,6 +1,7 @@
 {% extends "la_ratatouille_app/base.html" %}
 
 {% block body %}
+<section class="panel narrow auth-panel">
 <h1>Edit Profile</h1>
 
 <form method="POST" enctype="multipart/form-data">
@@ -10,4 +11,5 @@
 </form>
 
 <p><a href="{% url 'profile' %}">Cancel</a></p>
+</section>
 {% endblock %}
