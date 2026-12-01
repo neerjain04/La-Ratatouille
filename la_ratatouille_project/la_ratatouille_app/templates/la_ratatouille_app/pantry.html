@@ -1,31 +1,39 @@
 {% extends "la_ratatouille_app/base.html" %}
 {% block body %}
-<h1>My pantry</h1>
-{% for message in messages %}<p><strong>{{ message }}</strong></p>{% endfor %}
-
-{# The pantry is listed under its food groups (items arrive sorted by group from the view) #}
-{% regroup items by ingredient.get_food_group_display as groups %}
-<table>
-  <tr><th>Ingredient</th><th>Amount</th><th></th></tr>
-  {% for group in groups %}
-    <tr><th colspan="3" class="food-group">{{ group.grouper }}</th></tr>
-    {% for item in group.list %}
-      <tr>
-        <td>{{ item.ingredient }}</td>
-        <td>{{ item.quantity }} {{ item.unit|default:"" }}</td>
-        <td><form method="post" action="{% url 'pantry_remove_item' item.ingredient.id %}">{% csrf_token %}<button>Remove</button></form></td>
-      </tr>
-    {% endfor %}
-  {% empty %}
-    {# A new user's pantry starts empty #}
-    <tr><td colspan="3">Your pantry is empty. Add your first ingredient below.</td></tr>
-  {% endfor %}
-</table>
-
-<h2>Add or change an ingredient</h2>
-<p>The ingredient menu is split into food groups. Pick an ingredient already in your pantry to change its amount. Set the amount to 0 to remove it.</p>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button>Save</button></form>
-
-<p><a href="{% url 'ai_generate_recipe' %}">Make a recipe from my pantry with AI</a></p>
-{% if items %}<p><a href="{% url 'pantry_delete' %}">Delete my pantry</a></p>{% endif %}
+<header class="page-heading">
+    <div><h1>My Pantry</h1><p>Keep track of what you have on hand.</p></div>
+    {% if items %}<a class="button" href="{% url 'ai_generate_recipe' %}">Generate a recipe</a>{% endif %}
+</header>
+<div class="pantry-layout">
+    <section class="panel">
+        <h2>Add or update an ingredient</h2>
+        <p>Choose an ingredient already in your pantry to update its amount.</p>
+        <form method="post">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <button type="submit">Save ingredient</button>
+        </form>
+    </section>
+    <section class="panel">
+        <h2>On hand</h2>
+        {% regroup items by ingredient.get_food_group_display as groups %}
+        {% for group in groups %}
+            <h3>{{ group.grouper }}</h3>
+            <ul class="chips">
+                {% for item in group.list %}
+                <li class="chip">
+                    <span>{{ item.ingredient }} <small>{{ item.quantity }} {{ item.unit|default:"" }}</small></span>
+                    <form method="post" action="{% url 'pantry_remove_item' item.ingredient.id %}">
+                        {% csrf_token %}
+                        <button type="submit" aria-label="Remove {{ item.ingredient }}">×</button>
+                    </form>
+                </li>
+                {% endfor %}
+            </ul>
+        {% empty %}
+            <p>Your pantry is empty. Add an ingredient to get started.</p>
+        {% endfor %}
+        {% if items %}<p class="panel-footer"><a class="danger-link" href="{% url 'pantry_delete' %}">Delete my pantry</a></p>{% endif %}
+    </section>
+</div>
 {% endblock %}
