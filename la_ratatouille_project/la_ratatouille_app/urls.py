@@ -1,6 +1,7 @@
 
 from django.urls import path
 from . import views
+from .search import SearchView
 
 urlpatterns = [
     path("", views.index, name="index"),
@@ -13,7 +14,7 @@ urlpatterns = [
     path("account/delete/", views.delete_account, name="delete_account"),
 
     # Search feature from main
-    path("search/", views.search, name="search"),
+    path("search/", SearchView.as_view(), name="search"),
     path("recipes/new/", views.recipe_create, name="recipe_create"),
     path("recipes/mine/", views.my_recipes, name="my_recipes"),
     path("recipes/favorites/", views.favorite_recipes, name="favorite_recipes"),
