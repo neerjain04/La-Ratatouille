@@ -1,7 +1,7 @@
 {% extends "la_ratatouille_app/base.html" %}
 {% block body %}
 <h1>{{ title }}</h1>
-<form method="post">
+<form class="panel narrow flow" method="post">
     {% csrf_token %}
     {{ form.as_p }}
     <h2>Ingredients</h2>

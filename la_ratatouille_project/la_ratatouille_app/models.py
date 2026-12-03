@@ -1,7 +1,6 @@
 from decimal import Decimal
 
 from django.db import models
-from django.db.models import Avg
 from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
 
@@ -53,9 +52,26 @@ class Unit(models.Model):
 
 
 class Ingredient(models.Model):
+    # Groups the pantry menu is split into. Listed in the order the page shows them.
+    class FoodGroup(models.TextChoices):
+        PROTEIN = "protein", "Proteins (meat, seafood, eggs, tofu)"
+        LEGUME = "legume", "Beans, lentils & dals"
+        DAIRY = "dairy", "Dairy & alternatives"
+        VEGETABLE = "vegetable", "Vegetables"
+        FRUIT = "fruit", "Fruits"
+        GRAIN = "grain", "Grains, flours & bread"
+        NUT_SEED = "nut_seed", "Nuts & seeds"
+        HERB_SPICE = "herb_spice", "Herbs & spices"
+        OIL_FAT = "oil_fat", "Oils & fats"
+        CONDIMENT = "condiment", "Sauces & condiments"
+        BAKING = "baking", "Sugars & baking"
+        BEVERAGE = "beverage", "Beverages"
+        OTHER = "other", "Other"
+
     name = models.CharField(max_length=50, unique=True)
     vegan = models.BooleanField(default=False)
     gluten_free = models.BooleanField(default=False)
+    food_group = models.CharField(max_length=20, choices=FoodGroup.choices, default=FoodGroup.OTHER)
     users = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="pantry", through="UserIngredient")
 
     def __str__(self):
@@ -65,7 +81,7 @@ class Ingredient(models.Model):
 class Recipe(models.Model):
     name = models.CharField(max_length=50)
     instructions = models.TextField()
-    calories_per_serving = models.DecimalField(max_digits=12, decimal_places=3)
+    calories_per_serving = models.IntegerField()
     num_servings = models.IntegerField()
     prep_time = models.IntegerField(help_text="Preparation time (e.g. in minutes)")
     tags = models.ManyToManyField(Tag, related_name="tag_recipes", through="RecipeTag")
@@ -77,6 +93,8 @@ class Recipe(models.Model):
         related_name="recipes",
     )
     photo = models.ImageField(upload_to="recipe_photos/", blank=True, null=True)
+    # True for recipes saved from the recipe AI
+    ai_generated = models.BooleanField(default=False)
 
     def __str__(self):
         return self.name
@@ -86,7 +104,7 @@ class Recipe(models.Model):
 
     def scale_batch(self, multiplier):
         """
-        UC 51 Adjust Batch Size (class diagram: Recipe.scaleBatch).
+        3.1.31 Adjust Batch Size (class diagram: Recipe.scaleBatch).
         Returns [(ingredient, unit, scaled quantity)] for multiplier x the recipe.
         Nothing is saved; the stored recipe stays the same.
         """
@@ -94,13 +112,9 @@ class Recipe(models.Model):
         if multiplier <= 0:
             raise ValueError("The batch size must be more than 0.")
         return [
-            (ri.ingredient, ri.unit, ri.quantity * multiplier)
+            (ri.ingredient, ri.unit, (Decimal(ri.quantity) * multiplier).quantize(Decimal("0.01")))
             for ri in self.recipe_ingredients.select_related("ingredient", "unit")
         ]
-
-    def calculate_average_rating(self):
-        """Return the average of submitted ratings, or None when there are none."""
-        return self.reviews.aggregate(average=Avg("rating"))["average"]
 
     def multiplier_for(self, servings):
         """How much to scale the recipe to make `servings` servings."""
@@ -108,7 +122,7 @@ class Recipe(models.Model):
 
     def get_missing_ingredients(self, pantry, multiplier=1):
         """
-        UC 53 Determine Missing Ingredients (class diagram: Recipe.getMissingIngredients).
+        3.1.24 Determine Missing Ingredients (class diagram: Recipe.getMissingIngredients).
         Returns [(ingredient, unit, needed, have)] for everything the pantry lacks.
         """
         have = {item.ingredient_id: item for item in pantry.items()}
@@ -142,7 +156,7 @@ class RecipeIngredient(models.Model):
         blank=True,
         related_name="recipe_ingredients",
     )
-    quantity = models.DecimalField(max_digits=12, decimal_places=3)
+    quantity = models.IntegerField()
 
     class Meta:
         constraints = [
@@ -166,7 +180,7 @@ class UserIngredient(models.Model):
         blank=True,
         related_name="user_ingredients",
     )
-    quantity = models.DecimalField(max_digits=12, decimal_places=3)
+    quantity = models.IntegerField()
 
     class Meta:
         constraints = [
@@ -201,13 +215,8 @@ class Review(models.Model):
     )
     recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE, related_name="reviews")
     date = models.DateTimeField(auto_now_add=True)
-    rating = models.DecimalField(max_digits=4, decimal_places=3,
+    rating = models.IntegerField(
         validators=[MinValueValidator(limit_value=1), MaxValueValidator(limit_value=5)])
-    review_value = models.GeneratedField(
-        expression=models.F("rating"),
-        output_field=models.DecimalField(max_digits=4, decimal_places=3),
-        db_persist=True,
-    )
     comment = models.TextField(blank=True)
 
     class Meta:

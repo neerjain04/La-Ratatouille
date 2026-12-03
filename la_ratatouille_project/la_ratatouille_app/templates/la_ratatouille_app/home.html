@@ -1,10 +1,24 @@
 {% extends "la_ratatouille_app/base.html" %}
-
 {% block body %}
-<h1>Welcome to La Ratatouille!</h1>
+<section class="hero">
+    {% if user.is_authenticated %}<p>Hi, {{ user.username }}.</p>{% endif %}
+    <h1>What’s in your pantry?</h1>
+    <p>Keep track of your ingredients and find something to cook.</p>
+    <div class="actions">
+        {% if user.is_authenticated %}
+            <a class="button" href="{% url 'pantry' %}">Open my pantry</a>
+            <a class="button secondary" href="{% url 'ai_generate_recipe' %}">Generate a recipe</a>
+        {% else %}
+            <a class="button" href="{% url 'signup' %}">Create an account</a>
+            <a class="button secondary" href="{% url 'search' %}">Browse recipes</a>
+        {% endif %}
+    </div>
+</section>
 {% if user.is_authenticated %}
-    <p>You are logged in as {{ user.username }}.</p>
-{% else %}
-    <p><a href="{% url 'signup' %}">Sign up</a> or <a href="{% url 'login' %}">log in</a> to manage recipes.</p>
+<div class="card-grid">
+    <a class="tile" href="{% url 'search' %}"><strong>Browse recipes</strong><span>Search by name, ingredients, or prep time.</span></a>
+    <a class="tile" href="{% url 'my_recipes' %}"><strong>My Recipes</strong><span>Open and manage the recipes you’ve added.</span></a>
+    <a class="tile" href="{% url 'favorite_recipes' %}"><strong>Favorites</strong><span>Find the recipes you’ve saved.</span></a>
+</div>
 {% endif %}
 {% endblock %}

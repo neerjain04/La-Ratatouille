@@ -1,20 +1,21 @@
 {% extends "la_ratatouille_app/base.html" %}
 {% block body %}
-<h1>Search</h1>
-<form action="{% url 'search' %}" method="GET">
-{{ form }}
-<input type="submit" value="search" />
+<h1>Browse recipes</h1>
+<form class="panel search-form" action="{% url 'search' %}" method="GET">
+{{ form.as_p }}
+<input type="submit" value="Search recipes" />
 </form>
 {% if recipe_page is not None %}
     {% if recipe_page %}
+    <div class="table-scroll">
     <table>
         <thead>
             <tr>
-                <td>Recipe Name</td>
-                <td>Rating</td>
-                <td>Preparation Time</td>
-                <td>Ingredient Count</td>
-                <td>Missing Ingredient Count</td>
+                <th scope="col">Recipe Name</th>
+                <th scope="col">Rating</th>
+                <th scope="col">Preparation Time</th>
+                <th scope="col">Ingredient Count</th>
+                {% if user.is_authenticated %}<th scope="col">Missing Ingredient Count</th>{% endif %}
             </tr>
         </thead>
         <tbody>
@@ -26,16 +27,13 @@
                 <td>{{ recipe.rating }}</td> 
                 <td>{{ recipe.prep_time }}</td>
                 <td>{{ recipe.ingredient_count }}</td>
-                <td>    
-                    {% if request.user.is_authenticated %}
-                    {{ recipe.count_missing_ingredients }}
-                    {% endif %}
-                </td>
+                {% if user.is_authenticated %}<td>{{ recipe.count_missing_ingredients }}</td>{% endif %}
             </tr>
             {% endfor %}
 
         </tbody>
     </table>
+    </div>
     <!--Adapted from "Pagination" https://docs.djangoproject.com/en/6.1/topics/pagination/ Retrieved 11/5/2026 -->
     <div class="pagination">
     <span class="step-links">

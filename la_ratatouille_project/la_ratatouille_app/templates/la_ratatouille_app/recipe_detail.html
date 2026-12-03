@@ -3,12 +3,17 @@
 
 {% block body %}
 
+<div class="flow">
+<header class="panel flow">
+<a href="{% url 'search' %}">← Browse recipes</a>
 <h1>{{ recipe.name }}</h1>
+<p>Makes {{ recipe.num_servings }} serving{{ recipe.num_servings|pluralize }} · {{ recipe.prep_time }} min prep</p>
+{% if recipe.ai_generated %}<p><em>Made with the La Ratatouille recipe AI.</em></p>{% endif %}
 {% if user == recipe.user %}
     <p><a href="{% url 'recipe_edit' recipe.id %}">Edit recipe</a>
-       <a href="{% url 'recipe_delete' recipe.id %}">Delete recipe</a></p>
+       <a class="danger-link" href="{% url 'recipe_delete' recipe.id %}">Delete recipe</a></p>
 {% endif %}
-<p>Average rating: {% if average_rating != None %}{{ average_rating|floatformat:"-3" }} / 5{% else %}Not rated yet{% endif %}</p>
+<p>Average rating: {% if average_rating != None %}{{ average_rating|floatformat:1 }} / 5{% else %}Not rated yet{% endif %}</p>
 {% if user.is_authenticated %}
     <form method="post" action="{% url 'rate_recipe' recipe.id %}">
         {% csrf_token %}
@@ -45,13 +50,55 @@
 
 {% endif %}
 
-<h2>Instructions</h2>
-<p>{{ recipe.instructions }}</p>
+</header>
+<div class="recipe-layout">
+<section class="panel flow"><h2>Serving size</h2>
 
+<!-- Adjust Batch Size (3.1.31): 1x/2x/3x/4x buttons, or type any number of servings -->
+<form method="GET">
+    {% for times, button_servings in batch_buttons %}
+        <button type="submit" name="servings" value="{{ button_servings }}"{% if button_servings == servings %} disabled{% endif %}>{{ times }}x</button>
+    {% endfor %}
+</form>
+<form method="GET">
+    {{ batch_form.as_p }}
+    <button type="submit">Adjust batch size</button>
+</form>
+
+<h2>Ingredients for {{ servings }} serving{{ servings|pluralize }}</h2>
+<ul>
+    {% for ingredient, unit, amount in lines %}
+        <li>{{ amount|floatformat:"-2" }} {{ unit|default:"" }} {{ ingredient }}</li>
+    {% endfor %}
+</ul>
+
+<!-- Determine Missing Ingredients (3.1.24): follows the batch size above -->
+{% if user.is_authenticated %}
+    <h2>What you're missing</h2>
+    {% if not missing %}
+        <p>You have everything you need.</p>
+    {% else %}
+        <ul>
+            {% for ingredient, unit, needed, have in missing %}
+                <li>{{ ingredient }}: need {{ needed|floatformat:"-2" }} {{ unit|default:"" }}, you have {{ have|floatformat:"-2" }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+    <p><a href="{% url 'pantry' %}">My pantry</a></p>
+{% endif %}
+
+</section>
+<section class="panel">
+<h2>Instructions</h2>
+<p>{{ recipe.instructions|linebreaksbr }}</p>
+
+</section>
+</div>
+<section class="panel flow">
 <h2>Reviews</h2>
 
 {% for review in reviews %}
-    <p>Rating: {{ review.rating|floatformat:"-3" }}/5</p>
+    <p>Rating: {{ review.rating }}/5</p>
 
     {% if review.comment %}
         <p>{{ review.comment }}</p>
@@ -99,31 +146,7 @@
 {% else %}
     <p>Please log in to leave a review.</p>
 {% endif %}
-<h1>{{ recipe.name }}</h1>
-<p>Makes {{ recipe.num_servings }} serving{{ recipe.num_servings|pluralize }}. Prep time {{ recipe.prep_time }} min.</p>
 
-{# djust Batch Size #}
-<form method="get">{{ batch_form.as_p }}<button>Adjust batch size</button></form>
-
-<h2>Ingredients for {{ servings }} serving{{ servings|pluralize }}</h2>
-<ul>
-  {% for ingredient, unit, amount in lines %}
-    <li>{{ amount|floatformat:"-6" }} {{ unit|default:"" }} {{ ingredient }}</li>
-  {% endfor %}
-</ul>
-
-{# Determine Missing Ingredients #}
-<h2>What you're missing</h2>
-{% if not missing %}
-  <p>You have everything you need.</p>
-{% else %}
-  <ul>
-    {% for ingredient, unit, needed, have in missing %}
-      <li>{{ ingredient }}: need {{ needed|floatformat:"-6" }} {{ unit|default:"" }}, you have {{ have|floatformat:"-6" }}</li>
-    {% endfor %}
-  </ul>
-{% endif %}
-<p><a href="{% url 'pantry' %}">My pantry</a></p>
-<h2>Instructions</h2>
-<p>{{ recipe.instructions|linebreaksbr }}</p>
+</section>
+</div>
 {% endblock %}

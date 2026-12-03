@@ -1,0 +1,28 @@
+{% extends "la_ratatouille_app/base.html" %}
+{% block body %}
+<section class="panel narrow auth-panel">
+<h1>Login</h1>
+
+    {% if error %}
+        <p class="errorlist" role="alert">{{ error }}</p>
+    {% endif %}
+
+    <form method="POST">
+        {% csrf_token %}
+
+        <label for="username">Username:</label>
+        <input type="text" id="username" name="username" autocomplete="username" required>
+
+
+
+        <label for="password">Password:</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
+
+
+
+        <button type="submit">Login</button>
+    </form>
+
+    <p>Don't have an account? <a href="{% url 'signup' %}">Sign Up</a></p>
+</section>
+{% endblock %}

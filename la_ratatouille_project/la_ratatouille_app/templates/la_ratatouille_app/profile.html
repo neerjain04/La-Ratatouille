@@ -1,30 +1,27 @@
 {% extends "la_ratatouille_app/base.html" %}
-
 {% block body %}
 <h1>My Profile</h1>
-
-{% if user_profile.photo %}
-<img src="{{ user_profile.photo.url }}" alt="Profile photo" style="max-width: 200px; height: auto;">
-{% endif %}
-<p><strong>Username:</strong> {{ user.username }}</p>
-<p><strong>Email:</strong> {{ user.email }}</p>
-
-<a href="{% url 'edit_profile' %}">Edit Profile</a>
-
-<h2>Log Out</h2>
-
-<form method="POST" action="{% url 'logout' %}">
-    {% csrf_token %}
-    <button type="submit">Log Out</button>
-</form>
-
-<h2>Delete Account</h2>
-<p>Warning: Deleting your account is permanent.</p>
-
-<form method="POST"
-      action="{% url 'delete_account' %}"
-      onsubmit="return confirm('Are you sure you want to delete your account?');">
-    {% csrf_token %}
-    <button type="submit">Delete My Account</button>
-</form>
+<section class="panel profile-card">
+    {% if user.profile.photo %}
+        <img class="avatar" src="{{ user.profile.photo.url }}" alt="Profile photo" width="96" height="96">
+    {% else %}
+        <span class="avatar avatar-fallback" aria-hidden="true">{{ user.username|slice:":1"|upper }}</span>
+    {% endif %}
+    <div>
+        <h2>{{ user.username }}</h2>
+        {% if user.email %}<p>{{ user.email }}</p>{% endif %}
+        <div class="actions">
+            <a class="button" href="{% url 'edit_profile' %}">Edit profile</a>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button class="secondary" type="submit">Log out</button>
+            </form>
+        </div>
+    </div>
+</section>
+<section class="panel narrow">
+    <h2>Delete account</h2>
+    <p>Deleting your account is permanent.</p>
+    <a class="danger-link" href="{% url 'delete_account' %}">Delete my account</a>
+</section>
 {% endblock %}

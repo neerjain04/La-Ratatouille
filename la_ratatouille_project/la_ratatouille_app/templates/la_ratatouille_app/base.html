@@ -1,38 +1,41 @@
-<!DOCTYPE html>
+{% load static %}
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>La Ratatouille</title>
+    <link rel="stylesheet" href="{% static 'la_ratatouille_app/kitchen.css' %}">
 </head>
-<header>
-    <h1>La Ratatouille</h1>
-    <nav>
-        <a href="{% url 'search' %}">Search</a>
-        <a href="{% url 'pantry' %}">My Pantry</a>
-        <a href="{% url 'recipe_create' %}">Add recipe</a>
-        <a href="{% url 'my_recipes' %}">My Recipes</a>
-        <a href="{% url 'favorite_recipes' %}">Favorites</a>
-        <a href="{% url 'profile' %}">Profile</a>
-        {% if user.is_authenticated %}
-            <form action="{% url 'logout' %}" method="post" style="display: inline;">
-                {% csrf_token %}
-                <button type="submit">Log out</button>
-            </form>
-        {% else %}
-            <a href="{% url 'login' %}">Log in</a>
-            <a href="{% url 'signup' %}">Sign up</a>
-        {% endif %}
-    </nav>
-</header>
 <body>
-{% for message in messages %}
-    <p>{{ message }}</p>
-{% endfor %}
-{% block body %}
-{% endblock %}
-<footer>
-    &copy; 2026 by Neer Jain, Jocelyn Jude, Aiden McCaslen, Michael McGuan, and Jenna Mohammed
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+    <div class="shell header-inner">
+        <a class="brand" href="{% url 'index' %}">La Ratatouille</a>
+        <nav aria-label="Main navigation">
+            {% with page=request.resolver_match.url_name %}
+            <a href="{% url 'search' %}" {% if page == 'search' %}aria-current="page"{% endif %}>Browse recipes</a>
+            {% if user.is_authenticated %}
+                <a href="{% url 'pantry' %}" {% if page == 'pantry' %}aria-current="page"{% endif %}>My Pantry</a>
+                <a href="{% url 'my_recipes' %}" {% if page == 'my_recipes' %}aria-current="page"{% endif %}>My Recipes</a>
+                <a href="{% url 'favorite_recipes' %}" {% if page == 'favorite_recipes' %}aria-current="page"{% endif %}>Favorites</a>
+                <a href="{% url 'profile' %}" {% if page == 'profile' or page == 'edit_profile' %}aria-current="page"{% endif %}>Profile</a>
+            {% else %}
+                <a href="{% url 'login' %}" {% if page == 'login' %}aria-current="page"{% endif %}>Log in</a>
+                <a href="{% url 'signup' %}" {% if page == 'signup' %}aria-current="page"{% endif %}>Sign up</a>
+            {% endif %}
+            {% endwith %}
+        </nav>
+    </div>
+</header>
+<main class="shell content" id="content">
+    {% for message in messages %}
+        <p class="notice" role="status">{{ message }}</p>
+    {% endfor %}
+    {% block body %}{% endblock %}
+</main>
+<footer class="site-footer">
+    <div class="shell">&copy; 2026 Neer Jain, Jocelyn Jude, Aiden McCaslen, Michael McGuan, and Jenna Mohammed</div>
 </footer>
 </body>
 </html>

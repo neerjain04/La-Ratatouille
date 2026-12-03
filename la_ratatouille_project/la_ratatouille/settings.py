@@ -11,6 +11,10 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 from pathlib import Path
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,7 +24,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-3%(%3psq!dlvd3@&vj1vm_ss#fhzgwv9ndd2c(bh6g-qqk9@xo'
+SECRET_KEY = os.getenv('SECRET_KEY', default='django-insecure-3%(%3psq!dlvd3@&vj1vm_ss#fhzgwv9ndd2c(bh6g-qqk9@xo')
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -130,6 +134,6 @@ MAILERS = {
 }
 
 # Where @login_required sends people, and where they land after logging in/out.
-LOGIN_URL = "/accounts/login/"
+LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "pantry"
 LOGOUT_REDIRECT_URL = "login"
