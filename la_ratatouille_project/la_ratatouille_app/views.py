@@ -12,7 +12,7 @@ from .recipe_ai import DRAFT_SESSION_KEY, RecipeAI, draft_form_data, save_draft
 from .services import RecipeService
 from .models import Ingredient, Recipe, Review, Favorite, Profile
 from .forms import (
-    AIRecipeForm, BatchSizeForm, PantryItemForm, ReviewForm,
+    AIRecipeForm, PantryItemForm, ReviewForm,
     RatingForm, RecipeForm, RecipeIngredientFormSet,
     EditProfileForm, SignUpForm
 )

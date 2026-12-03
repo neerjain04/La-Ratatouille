@@ -7,26 +7,6 @@
     <title>La Ratatouille</title>
     <link rel="stylesheet" href="{% static 'la_ratatouille_app/kitchen.css' %}">
 </head>
-<header>
-    <h1><a href="{% url 'index' %}">La Ratatouille</a></h1>
-    <nav>
-        <a href="{% url 'search' %}">Search</a>
-        <a href="{% url 'pantry' %}">My Pantry</a>
-        <a href="{% url 'recipe_create' %}">Add recipe</a>
-        <a href="{% url 'my_recipes' %}">My Recipes</a>
-        <a href="{% url 'favorite_recipes' %}">Favorites</a>
-        Profile
-        {% if user.is_authenticated %}
-            <form action="{% url 'logout' %}" method="post" style="display: inline;">
-                {% csrf_token %}
-                <button type="submit">Log out</button>
-            </form>
-        {% else %}
-            <a href="{% url 'login' %}">Log in</a>
-            <a href="{% url 'signup' %}">Sign up</a>
-        {% endif %}
-    </nav>
-</header>
 <body>
 <a class="skip-link" href="#content">Skip to content</a>
 <header class="topbar">
