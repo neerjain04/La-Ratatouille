@@ -9,6 +9,7 @@ from django.views.decorators.http import require_POST
 from django.db import transaction
 from .pantry import Pantry
 from .recipe_ai import DRAFT_SESSION_KEY, RecipeAI, draft_form_data, save_draft
+from .services import RecipeService
 from .models import Ingredient, Recipe, Review, Favorite, Profile
 from .forms import (
     AIRecipeForm, BatchSizeForm, PantryItemForm, ReviewForm,
@@ -268,16 +269,16 @@ def pantry_delete(request):
 # ---------------------------------------------------------------- Recipe page 
 @login_required
 def recipe_detail(request, recipe_id):
-    """?servings=N rescales the ingredients. lists what the pantry is missing."""
+    """The 1x-4x buttons (?servings=N) rescale the ingredients. Lists what the pantry is missing."""
     recipe = get_object_or_404(Recipe, pk=recipe_id)
-    batch_form = BatchSizeForm(request.GET or None, initial={"servings": recipe.num_servings})
-    servings = batch_form.cleaned_data["servings"] if batch_form.is_valid() else recipe.num_servings
-    multiplier = recipe.multiplier_for(servings)
+    # Adjust Batch Size (3.1.31): turn the button's servings into a whole-number multiplier (1x if not a button)
+    batch_buttons = [(times, recipe.num_servings * times) for times in (1, 2, 3, 4)]
+    multiplier = next((times for times, servings in batch_buttons if request.GET.get("servings") == str(servings)), 1)
+    servings = recipe.num_servings * multiplier
     user_review = Review.objects.filter(user=request.user, recipe=recipe).first()
     context = {
-        "recipe": recipe, "batch_form": batch_form, "servings": servings,
-        "batch_buttons": [(times, recipe.num_servings * times) for times in (1, 2, 3, 4)],
-        "lines": recipe.scale_batch(multiplier),
+        "recipe": recipe, "servings": servings, "batch_buttons": batch_buttons,
+        "lines": RecipeService().scale_batch(recipe.id, multiplier),
         "missing": recipe.get_missing_ingredients(Pantry(request.user), multiplier),
         "reviews": recipe.reviews.select_related("user"),
         "review_form": ReviewForm(),

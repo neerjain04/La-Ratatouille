@@ -122,9 +122,6 @@ class AIRecipeForm(forms.Form):
             self.fields["main_ingredient"].queryset, empty_label="Let the AI choose")
 
 
-class BatchSizeForm(forms.Form):
-    """how many servings to make."""
-    servings = forms.IntegerField(min_value=1, max_value=500)
 
 class EditProfileForm(forms.ModelForm):
     photo = forms.ImageField(
