@@ -63,6 +63,12 @@ class SearchForm(forms.Form):
         validators=[MinValueValidator(limit_value=1),],
     )
 
+    max_calories = forms.IntegerField(
+        label="Maximum calories per serving",
+        required=False,
+        validators=[MinValueValidator(limit_value=1),],
+    )
+
 # Review Form
 class ReviewForm(forms.ModelForm):
     rating = forms.TypedChoiceField(
