@@ -3,11 +3,15 @@
 
 {% block body %}
 
+<div class="flow">
+<header class="panel flow">
+<a href="{% url 'search' %}">← Browse recipes</a>
 <h1>{{ recipe.name }}</h1>
+<p>Makes {{ recipe.num_servings }} serving{{ recipe.num_servings|pluralize }} · {{ recipe.prep_time }} min prep</p>
 {% if recipe.ai_generated %}<p><em>Made with the La Ratatouille recipe AI.</em></p>{% endif %}
 {% if user == recipe.user %}
     <p><a href="{% url 'recipe_edit' recipe.id %}">Edit recipe</a>
-       <a href="{% url 'recipe_delete' recipe.id %}">Delete recipe</a></p>
+       <a class="danger-link" href="{% url 'recipe_delete' recipe.id %}">Delete recipe</a></p>
 {% endif %}
 <p>Average rating: {% if average_rating != None %}{{ average_rating|floatformat:1 }} / 5{% else %}Not rated yet{% endif %}</p>
 {% if user.is_authenticated %}
@@ -46,7 +50,9 @@
 
 {% endif %}
 
-<p>Makes {{ recipe.num_servings }} serving{{ recipe.num_servings|pluralize }}. Prep time {{ recipe.prep_time }} min.</p>
+</header>
+<div class="recipe-layout">
+<section class="panel flow"><h2>Serving size</h2>
 
 <!-- Adjust Batch Size (3.1.31): 1x/2x/3x/4x buttons -->
 <form method="GET">
@@ -77,9 +83,14 @@
     <p><a href="{% url 'pantry' %}">My pantry</a></p>
 {% endif %}
 
+</section>
+<section class="panel">
 <h2>Instructions</h2>
 <p>{{ recipe.instructions|linebreaksbr }}</p>
 
+</section>
+</div>
+<section class="panel flow">
 <h2>Reviews</h2>
 
 {% for review in reviews %}
@@ -132,4 +143,6 @@
     <p>Please log in to leave a review.</p>
 {% endif %}
 
+</section>
+</div>
 {% endblock %}

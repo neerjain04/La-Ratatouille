@@ -1,4 +1,4 @@
-from functools import reduce
+from uuid import uuid4
 
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
@@ -10,14 +10,13 @@ from django.db import transaction
 from .pantry import Pantry
 from .recipe_ai import DRAFT_SESSION_KEY, RecipeAI, draft_form_data, save_draft
 from .services import RecipeService
-from .models import Ingredient, Recipe, Review, Favorite
+from .models import Ingredient, Recipe, Review, Favorite, Profile
 from .forms import (
-    AIRecipeForm, PantryItemForm, SearchForm, ReviewForm,
+    AIRecipeForm, BatchSizeForm, PantryItemForm, ReviewForm,
     RatingForm, RecipeForm, RecipeIngredientFormSet,
-    SignUpForm
+    EditProfileForm, SignUpForm
 )
-from django.db.models import F, Q, Count, Avg
-from django.core.paginator import Paginator
+from django.db.models import Avg
 
 
 # Home page
@@ -83,79 +82,6 @@ def remove_comment(request, review_id):
     review.save()
 
     return redirect("recipe_detail", recipe_id=review.recipe.id)
-
-
-# Search Recipes
-def search(request):
-    '''Handle search requests'''
-    form = SearchForm(request.GET)
-    context = {"form": form, "recipe_page": None}
-    if len(request.GET) > 0 and form.is_valid():
-        # user entered search terms
-        name = form.cleaned_data.get("name")
-        ingredients = form.cleaned_data.get("ingredients")
-        tags = form.cleaned_data.get("tags")
-        min_rating = form.cleaned_data.get("min_rating")
-        max_ingredient_count = form.cleaned_data.get("max_ingredient_count")
-        max_prep_time = form.cleaned_data.get("max_prep_time")
-        recipes = Recipe.objects
-
-        if name is not None:
-            recipes = recipes.filter(name__istartswith=name)
-        if max_prep_time is not None:
-            recipes = recipes.filter(prep_time__lte=max_prep_time) 
-        if len(ingredients) > 0:
-            for ingredient in ingredients:
-                recipes = recipes.filter(ingredients=ingredient)
-        if len(tags) > 0:
-            for tag in tags:
-                recipes = recipes.filter(tags=tag)
-
-        # filtering by ingredient removes rows needed for annotations
-        recipes = Recipe.objects.filter(id__in=recipes.values_list("id"))
-
-        # annotate with avg rating and ingredient count
-        recipes = recipes.annotate(
-            rating=Avg("reviews__rating"),
-            ingredient_count=Count("ingredients", distinct=True))
-        if min_rating is not None:
-            recipes = recipes.filter(rating__gte=min_rating)
-        if max_ingredient_count is not None:
-            recipes = recipes.filter(ingredient_count__lte=max_ingredient_count)
-
-        # logged in users
-        if request.user.is_authenticated:
-            # filter by dietary restrictions
-            for restriction in request.user.dietary_restrictions.all():
-                recipes = recipes.filter(tags=restriction)
-
-            # annotate with missing ingredient count
-            recipes = recipes.annotate(
-                count_missing_ingredients=F("ingredient_count") - Count("ingredients", distinct=True,
-                                            filter=Q(ingredients__users=request.user)))
-  
-        sort_criteria = form.cleaned_data.get("order_by")
-        # sort by name if no sort order given
-        if sort_criteria == "" or sort_criteria is None:
-            sort_criteria = "name"
-        if sort_criteria in ("name", "-name"):
-            recipes = recipes.order_by(sort_criteria)
-        else:              
-            recipes = recipes.order_by(sort_criteria, "name")
-
-        try:
-            items_per_page = int(form.cleaned_data["items_per_page"])
-        except (ValueError, KeyError):
-            items_per_page = 10
-        paginator = Paginator(recipes, items_per_page)
-        try:
-            page = int(request.GET["page"])
-        except (ValueError, KeyError):
-            page = 1
-        recipe_page = paginator.get_page(page)
-        context["recipe_page"] = recipe_page
-    return render(request, "la_ratatouille_app/search.html", context)
-
 
 # Edit Comment
 @login_required
@@ -484,6 +410,41 @@ def rate_recipe(request, recipe_id):
     else:
         messages.error(request, "Choose a rating from 1 to 5 stars.")
     return redirect("recipe_detail", recipe_id=recipe.pk)
+@login_required
+def profile(request):
+    return render(request, "la_ratatouille_app/profile.html")
+
+
+@login_required
+def edit_profile(request):
+    if request.method == "POST":
+        form = EditProfileForm(request.POST, request.FILES, instance=request.user)
+        if form.is_valid():
+            with transaction.atomic():
+                form.save()
+                photo = form.cleaned_data["photo"]
+                if photo:
+                    user_profile, _ = Profile.objects.get_or_create(user=request.user)
+                    previous_photo_name = user_profile.photo.name
+                    photo_storage = user_profile.photo.storage
+                    extension = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}[photo.image.format]
+                    user_profile.photo.save(f"{uuid4().hex}.{extension}", photo)
+                    if previous_photo_name:
+                        transaction.on_commit(
+                            lambda: photo_storage.delete(previous_photo_name),
+                            robust=True,
+                        )
+            return redirect("profile")
+    else:
+        form = EditProfileForm(instance=request.user)
+
+    return render(
+        request,
+        "la_ratatouille_app/edit_profile.html",
+        {"form": form},
+    )
+
+
 @login_required
 def delete_account(request):
     """GET shows a confirmation page. POST deletes the pantry (3.1.26 Delete Pantry), then the account."""

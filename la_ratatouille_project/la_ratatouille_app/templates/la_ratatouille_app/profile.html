@@ -1,0 +1,27 @@
+{% extends "la_ratatouille_app/base.html" %}
+{% block body %}
+<h1>My Profile</h1>
+<section class="panel profile-card">
+    {% if user.profile.photo %}
+        <img class="avatar" src="{{ user.profile.photo.url }}" alt="Profile photo" width="96" height="96">
+    {% else %}
+        <span class="avatar avatar-fallback" aria-hidden="true">{{ user.username|slice:":1"|upper }}</span>
+    {% endif %}
+    <div>
+        <h2>{{ user.username }}</h2>
+        {% if user.email %}<p>{{ user.email }}</p>{% endif %}
+        <div class="actions">
+            <a class="button" href="{% url 'edit_profile' %}">Edit profile</a>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button class="secondary" type="submit">Log out</button>
+            </form>
+        </div>
+    </div>
+</section>
+<section class="panel narrow">
+    <h2>Delete account</h2>
+    <p>Deleting your account is permanent.</p>
+    <a class="danger-link" href="{% url 'delete_account' %}">Delete my account</a>
+</section>
+{% endblock %}

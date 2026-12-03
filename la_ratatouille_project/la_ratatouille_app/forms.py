@@ -123,6 +123,29 @@ class AIRecipeForm(forms.Form):
 
 
 
+class EditProfileForm(forms.ModelForm):
+    photo = forms.ImageField(
+        required=False,
+        label="Profile photo",
+        help_text="Choose a JPEG, PNG, or WebP image up to 5 MB.",
+        widget=forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
+    )
+
+    def clean_photo(self):
+        photo = self.cleaned_data.get("photo")
+        if photo is None:
+            return None
+        if photo.size > 5 * 1024 * 1024:
+            raise forms.ValidationError("Choose an image no larger than 5 MB.")
+        if photo.image.format not in {"JPEG", "PNG", "WEBP"}:
+            raise forms.ValidationError("Choose a JPEG, PNG, or WebP image.")
+        return photo
+
+    class Meta:
+        model = User
+        fields = ["username", "email"]
+
+
 class SignUpForm(UserCreationForm):
     # Add an email field to the signup form
     email = forms.EmailField(required=True)
