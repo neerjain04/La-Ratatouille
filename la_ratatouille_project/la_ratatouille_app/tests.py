@@ -121,6 +121,24 @@ class SearchTests(TestCase):
         response = self.client.get("/search/", query_params={"max_prep_time": 39})
         self.assertEqual(len(response.context.get("recipe_page")), 3,
                                          "Expect 3 recipes with max prep time 39")
+
+################################################################################
+# Tests for search by max calorie count
+################################################################################
+    def test_search_max_calories_expect_none(self):
+        response = response = self.client.get("/search/", query_params={"max_calories": 10})
+        self.assertEqual(len(response.context.get("recipe_page")), 0,
+                                         "Expect 0 recipes with max calories 10")
+
+    def test_search_by_max_calories_expect_one(self):
+        response = response = self.client.get("/search/", query_params={"max_calories": 100})
+        self.assertEqual(len(response.context.get("recipe_page")), 1,
+                                            "Expect 1 recipes with max calories 100")
+
+    def test_search_by_max_calories_expect_multiple(self):
+        response = response = self.client.get("/search/", query_params={"max_calories": 300})
+        self.assertEqual(len(response.context.get("recipe_page")), 3,
+                                            "Expect 3 recipes with max_calories 300")
         
 ################################################################################
 # Tests for search by rating
