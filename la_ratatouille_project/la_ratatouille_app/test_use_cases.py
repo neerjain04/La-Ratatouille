@@ -16,8 +16,10 @@ from .food_groups import RULES, count_dataset_ingredients, food_group_for, name_
 from .forms import PantryItemForm
 from .management.commands.load_ingredients import BUNDLED_LIST
 from .models import Ingredient, Recipe, RecipeIngredient, Review, Unit, UserIngredient
+from .operations import RecipeOperation
 from .pantry import Pantry
 from .recipe_ai import DRAFT_SESSION_KEY, MODEL_PATH, RecipeAI, save_draft
+from .services import RecipeService
 
 FoodGroup = Ingredient.FoodGroup
 
@@ -241,29 +243,26 @@ class PantryFoodGroupTests(PantryTestBase):
 class AdjustBatchSizeTests(PantryTestBase):
 
     def amounts(self, multiplier):
-        return [amount for _, _, amount in self.recipe.scale_batch(multiplier)]
+        return [amount for _, _, amount in RecipeService().scale_batch(self.recipe.id, multiplier)]
 
     def test_same_size_unchanged(self):
-        self.assertEqual(self.amounts(1), [Decimal("2.00"), Decimal("3.00"), Decimal("2.00")])
+        self.assertEqual(self.amounts(1), [2, 3, 2])
 
     def test_double(self):
-        self.assertEqual(self.amounts(2), [Decimal("4.00"), Decimal("6.00"), Decimal("4.00")])
+        self.assertEqual(self.amounts(2), [4, 6, 4])
 
-    def test_half_keeps_fractions(self):
-        self.assertEqual(self.amounts(Decimal("0.5")), [Decimal("1.00"), Decimal("1.50"), Decimal("1.00")])
-
-    def test_multiplier_for_servings(self):
-        self.assertEqual(self.recipe.multiplier_for(8), 2)
-        self.assertEqual(self.recipe.multiplier_for(4), 1)
-        self.assertEqual(self.recipe.multiplier_for(6), Decimal("1.5"))
-
-    def test_zero_and_negative_rejected(self):
-        for bad in (0, -1):
+    def test_zero_negative_and_fractions_rejected(self):
+        for bad in (0, -1, 1.5, Decimal("0.5")):
             with self.assertRaises(ValueError):
-                self.recipe.scale_batch(bad)
+                self.amounts(bad)
+
+    def test_service_uses_recipe_operation(self):
+        with patch.object(RecipeOperation, "scale_batch", return_value=[]) as operation:
+            RecipeService().scale_batch(self.recipe.id, 2)
+        operation.assert_called_once_with(self.recipe.id, 2)
 
     def test_scaling_does_not_change_saved_recipe(self):
-        self.recipe.scale_batch(3)
+        self.amounts(3)
         self.assertEqual(sorted(self.recipe.recipe_ingredients.values_list("quantity", flat=True)), [2, 2, 3])
 
     def test_page_default_servings(self):
@@ -279,14 +278,9 @@ class AdjustBatchSizeTests(PantryTestBase):
         self.assertContains(resp, "4 c Flour")
         self.assertContains(resp, "6 c Milk")
 
-    def test_page_scaled_down_shows_fraction(self):
-        self.client.force_login(self.user)
-        resp = self.client.get(self.recipe_url, {"servings": 2})
-        self.assertContains(resp, "1.50 c Milk")
-
     def test_page_bad_servings_falls_back_to_recipe(self):
         self.client.force_login(self.user)
-        for bad in ("0", "501", "abc"):
+        for bad in ("0", "501", "abc", "2", "6"):          # 2 and 6 servings aren't a 1x-4x button
             resp = self.client.get(self.recipe_url, {"servings": bad})
             self.assertEqual(resp.status_code, 200)
             self.assertContains(resp, "Ingredients for 4 servings")
@@ -298,6 +292,7 @@ class AdjustBatchSizeTests(PantryTestBase):
             self.assertContains(resp, f'<button type="submit" name="servings" value="{servings}">{times}x</button>',
                                 html=True)
         self.assertContains(resp, '<button type="submit" name="servings" value="4" disabled>1x</button>', html=True)
+        self.assertNotContains(resp, "Adjust batch size")       # the type-in servings box is gone
 
     def test_3x_button_triples_amounts(self):
         self.client.force_login(self.user)
