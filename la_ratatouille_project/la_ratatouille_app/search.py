@@ -4,7 +4,7 @@ from .forms import SearchForm
 from django.db.models import F, Q, Count, Avg
 from django.core.paginator import Paginator
 from django.views import View
-from functools import reduce
+
 
 class SearchView(View):
     '''Handle search request'''
@@ -34,7 +34,8 @@ class SearchView(View):
         recipes = self.annotate(Recipe.objects)
         search_names = (s for s in dir(self.__class__) if s.startswith("search_by"))
         searches = (getattr(self.__class__, s) for s in search_names)
-        recipes = reduce(lambda recipes, search: search(self, recipes), searches, recipes)
+        for search in searches:
+            recipes = search(self, recipes)
         recipes = self.sort_results(recipes)
         return self.paginate(recipes)
 
@@ -89,6 +90,13 @@ class SearchView(View):
                         recipes = recipes.filter(ingredients=ingredient)
         return recipes
 
+    def search_by_calorie_count(self, recipes):
+        '''Search by calorie count'''
+        max_calories = self.form.cleaned_data.get("max_calories")
+        if max_calories is not None:
+            recipes = recipes.filter(calories_per_serving__lte=max_calories)
+        return recipes
+    
     def annotate(self, recipes):
         '''annotate with rating, ingredient count, and missing ingredient count'''
         recipes = recipes.annotate(rating=Avg("reviews__rating"))

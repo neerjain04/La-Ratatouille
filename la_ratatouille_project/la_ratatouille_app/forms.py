@@ -63,6 +63,12 @@ class SearchForm(forms.Form):
         validators=[MinValueValidator(limit_value=1),],
     )
 
+    max_calories = forms.IntegerField(
+        label="Maximum calories per serving",
+        required=False,
+        validators=[MinValueValidator(limit_value=1),],
+    )
+
 # Review Form
 class ReviewForm(forms.ModelForm):
     rating = forms.TypedChoiceField(
@@ -122,9 +128,6 @@ class AIRecipeForm(forms.Form):
             self.fields["main_ingredient"].queryset, empty_label="Let the AI choose")
 
 
-class BatchSizeForm(forms.Form):
-    """how many servings to make."""
-    servings = forms.IntegerField(min_value=1, max_value=500)
 
 class EditProfileForm(forms.ModelForm):
     photo = forms.ImageField(

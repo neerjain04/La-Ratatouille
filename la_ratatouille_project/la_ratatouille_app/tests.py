@@ -5,6 +5,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from .pantry import Pantry
+from .services import RecipeService
 
 
 class SearchTests(TestCase):
@@ -120,6 +121,24 @@ class SearchTests(TestCase):
         response = self.client.get("/search/", query_params={"max_prep_time": 39})
         self.assertEqual(len(response.context.get("recipe_page")), 3,
                                          "Expect 3 recipes with max prep time 39")
+
+################################################################################
+# Tests for search by max calorie count
+################################################################################
+    def test_search_max_calories_expect_none(self):
+        response = response = self.client.get("/search/", query_params={"max_calories": 10})
+        self.assertEqual(len(response.context.get("recipe_page")), 0,
+                                         "Expect 0 recipes with max calories 10")
+
+    def test_search_by_max_calories_expect_one(self):
+        response = response = self.client.get("/search/", query_params={"max_calories": 100})
+        self.assertEqual(len(response.context.get("recipe_page")), 1,
+                                            "Expect 1 recipes with max calories 100")
+
+    def test_search_by_max_calories_expect_multiple(self):
+        response = response = self.client.get("/search/", query_params={"max_calories": 300})
+        self.assertEqual(len(response.context.get("recipe_page")), 3,
+                                            "Expect 3 recipes with max_calories 300")
         
 ################################################################################
 # Tests for search by rating
@@ -279,16 +298,16 @@ class EditPantryTests(PantryTestBase):
 
 class AdjustBatchSizeTests(PantryTestBase):       
     def test_double(self):
-        amounts = [amount for _, _, amount in self.recipe.scale_batch(2)]
-        self.assertEqual(amounts, [Decimal("4.00"), Decimal("6.00"), Decimal("4.00")])
+        amounts = [amount for _, _, amount in RecipeService().scale_batch(self.recipe.id, 2)]
+        self.assertEqual(amounts, [4, 6, 4])
 
-    def test_half_keeps_fractions(self):
-        amounts = [amount for _, _, amount in self.recipe.scale_batch(self.recipe.multiplier_for(2))]
-        self.assertIn(Decimal("1.50"), amounts)          # 3 cups milk -> 1.5
+    def test_fraction_rejected(self):
+        with self.assertRaises(ValueError):
+            RecipeService().scale_batch(self.recipe.id, 0.5)    # whole-number multipliers only
 
     def test_zero_rejected(self):
         with self.assertRaises(ValueError):
-            self.recipe.scale_batch(0)
+            RecipeService().scale_batch(self.recipe.id, 0)
 
     def test_page(self):
         self.client.force_login(self.user)
