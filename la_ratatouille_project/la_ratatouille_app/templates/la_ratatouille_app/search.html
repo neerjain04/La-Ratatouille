@@ -1,10 +1,23 @@
 {% extends "la_ratatouille_app/base.html" %}
 {% block body %}
 <h1>Browse recipes</h1>
+<!--Script for handling multiple select fields written by Claude -->
+<link href="https://cdn.jsdelivr.net/npm/tom-select@2/dist/css/tom-select.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2/dist/js/tom-select.complete.min.js"></script>
 <form class="panel search-form" action="{% url 'search' %}" method="GET">
 {{ form.as_p }}
 <input type="submit" value="Search recipes" />
 </form>
+<script>
+  new TomSelect("#id_ingredients", {
+    plugins: ["remove_button"],
+    maxOptions: 100,
+  });
+  new TomSelect("#id_tags", {
+    plugins: ["remove_button"],
+    maxOptions: 100,
+  });
+</script>
 {% if recipe_page is not None %}
     {% if recipe_page %}
     <div class="table-scroll">

@@ -34,14 +34,14 @@ class SearchForm(forms.Form):
     ingredients = forms.ModelMultipleChoiceField(
         label="Ingredients",
         queryset=Ingredient.objects.all(),
-        widget=forms.CheckboxSelectMultiple,
+        widget=forms.SelectMultiple(attrs={"placeholder": "Select ingredients..."}),
         required=False,
     )
 
     tags = forms.ModelMultipleChoiceField(
         label="Tag",
         queryset=Tag.objects.all(),
-        widget=forms.CheckboxSelectMultiple,
+        widget=forms.SelectMultiple(attrs={"placeholder": "Select tags..."}),
         required=False,
     )
 
