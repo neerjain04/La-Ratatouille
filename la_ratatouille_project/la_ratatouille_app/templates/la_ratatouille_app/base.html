@@ -19,7 +19,10 @@
                 <a href="{% url 'pantry' %}" {% if page == 'pantry' %}aria-current="page"{% endif %}>My Pantry</a>
                 <a href="{% url 'my_recipes' %}" {% if page == 'my_recipes' %}aria-current="page"{% endif %}>My Recipes</a>
                 <a href="{% url 'favorite_recipes' %}" {% if page == 'favorite_recipes' %}aria-current="page"{% endif %}>Favorites</a>
-                <a href="{% url 'profile' %}" {% if page == 'profile' or page == 'edit_profile' %}aria-current="page"{% endif %}>Profile</a>
+                <a class="nav-profile" href="{% url 'profile' %}" {% if page == 'profile' or page == 'edit_profile' %}aria-current="page"{% endif %}>
+                    <span class="nav-avatar" aria-hidden="true">{{ user.username|slice:":1"|upper }}</span>
+                    Profile
+                </a>
             {% else %}
                 <a href="{% url 'login' %}" {% if page == 'login' %}aria-current="page"{% endif %}>Log in</a>
                 <a href="{% url 'signup' %}" {% if page == 'signup' %}aria-current="page"{% endif %}>Sign up</a>
