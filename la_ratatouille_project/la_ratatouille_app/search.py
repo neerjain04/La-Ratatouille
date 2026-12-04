@@ -111,6 +111,9 @@ class SearchView(View):
     def sort_results(self, recipes):
         '''Sort the search results'''
         sort_criteria = self.form.cleaned_data.get("order_by")
+        # only sort by missing ingredients for logged in users
+        if not self.request.user.is_authenticated and sort_criteria == "count_missing_ingredients":
+            sort_criteria = None
         # sort by name if no sort order given
         if sort_criteria == "" or sort_criteria is None:
             sort_criteria = "name"

@@ -5,3 +5,4 @@ venv/
 .env
 db.sqlite3
 /la_ratatouille_project/media/
+food_recipes.csv

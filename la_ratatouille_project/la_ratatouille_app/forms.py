@@ -14,13 +14,14 @@ class SearchForm(forms.Form):
             ("ingredient_count", "Ingredient count (lowest first)"),
             ("prep_time", "Preparation Time (lowest first)"),
             ("rating", "Rating (lowest first)"),
-            ("-rating", "Rating (highest first)"),),
+            ("-rating", "Rating (highest first)"),
+            ("count_missing_ingredients", "Missing ingredient count")),
         required=False,
     )
 
     items_per_page = forms.TypedChoiceField(
         label="Recipes per page",
-        choices=((i, i) for i in (5, 10, 20, 50)),
+        choices=((i, i) for i in (10, 20, 50, 100)),
         required=False,
         initial=10,
         coerce=int,
@@ -33,14 +34,14 @@ class SearchForm(forms.Form):
 
     ingredients = forms.ModelMultipleChoiceField(
         label="Ingredients",
-        queryset=Ingredient.objects.all(),
+        queryset=Ingredient.objects.order_by("name"),
         widget=forms.SelectMultiple(attrs={"placeholder": "Select ingredients..."}),
         required=False,
     )
 
     tags = forms.ModelMultipleChoiceField(
         label="Tag",
-        queryset=Tag.objects.all(),
+        queryset=Tag.objects.order_by("name"),
         widget=forms.SelectMultiple(attrs={"placeholder": "Select tags..."}),
         required=False,
     )
