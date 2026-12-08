@@ -86,8 +86,8 @@ class SearchView(View):
         '''Search by ingredient'''
         ingredients = self.form.cleaned_data.get("ingredients")
         if len(ingredients) > 0:
-                    for ingredient in ingredients:
-                        recipes = recipes.filter(ingredients=ingredient)
+            for ingredient in ingredients:
+                recipes = recipes.filter(ingredients=ingredient)
         return recipes
 
     def search_by_calorie_count(self, recipes):
